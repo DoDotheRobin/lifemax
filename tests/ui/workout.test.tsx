@@ -160,7 +160,7 @@ describe('workout logging (brief)', () => {
     expect((again.getByLabelText('Wiederholungen, Satz 2') as HTMLInputElement).value).toBe('9');
     expect(again.getByRole('button', { name: 'Satz 1 erledigt' }).getAttribute('aria-pressed')).toBe('true');
     expect(again.getByRole('button', { name: 'Satz 2 erledigt' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')!.textContent).toBe('Training');
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: 'Training' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('run entry shows pace "5:00 /km" for 5 km in 25:00', async () => {
@@ -351,7 +351,7 @@ describe('workout logging (rulings R13/R14 and details)', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Frei starten' }));
     await screen.findByRole('button', { name: 'Training beenden' });
-    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')!.textContent).toBe('Training');
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: 'Training' }).getAttribute('aria-current')).toBe('page');
     const w = (await getOpenWorkout())!;
     expect(w.templateId).toBeNull();
     expect(w.exercises).toEqual([]);
@@ -474,6 +474,26 @@ describe('fix round 1 (R13b and review)', () => {
     expect(screen.queryByText(/nicht abgehakt/)).toBeNull();
     await screen.findByText('Training gespeichert');
     expect((await listWorkouts())[0].exercises[0].sets).toHaveLength(3);
+  });
+
+  it('ticking the last open set while the step is shown returns to the plain finish button', async () => {
+    await seedBasics();
+    await saveTemplate({ id: 't4', name: 'Solo', exerciseIds: ['e1'] });
+    await startTemplate('Solo');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 1 erledigt' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 2 erledigt' }));
+    click('Training beenden');
+    expect(screen.getByText('1 Satz ist nicht abgehakt.')).toBeTruthy();
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' }));
+    expect(screen.queryByText(/nicht abgehakt/)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Training beenden' })).toBeNull();
+    // unticking again does not bring the step back by itself
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' }));
+    expect(screen.queryByText(/nicht abgehakt/)).toBeNull();
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' }));
+    click('Training beenden');
+    await screen.findByText('Training gespeichert');
   });
 
   it('"Nur abgehakte speichern" with nothing ticked says nothing was saved', async () => {

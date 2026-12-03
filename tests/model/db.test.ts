@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { IDBFactory } from 'fake-indexeddb';
+import { forceCloseDatabase, IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   closeDb,
@@ -91,5 +91,71 @@ describe('db', () => {
     expect((await listTemplates()).map((t) => t.id)).toEqual(['ot']);
     expect((await listWorkouts()).map((w) => w.id)).toEqual(['ow']);
     expect((await getMeta()).lastBackupAt).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('lists templates and exercises sorted by name (de-CH)', async () => {
+    for (const [id, name] of [['1', 'Zug'], ['2', 'Übungen'], ['3', 'Arme'], ['4', 'Oberkörper']]) {
+      await saveTemplate({ id, name, exerciseIds: [] });
+      await saveExercise({ id, name, kind: 'weight' });
+    }
+    expect((await listTemplates()).map((t) => t.name)).toEqual(['Arme', 'Oberkörper', 'Übungen', 'Zug']);
+    expect((await listExercises()).map((e) => e.name)).toEqual(['Arme', 'Oberkörper', 'Übungen', 'Zug']);
+  });
+});
+
+describe('db reconnect (iOS can drop connections)', () => {
+  /** Records every raw connection opened through the current factory. */
+  function captureConnections(): IDBDatabase[] {
+    const factory = new IDBFactory();
+    const opened: IDBDatabase[] = [];
+    const realOpen = factory.open.bind(factory);
+    factory.open = (name: string, version?: number) => {
+      const req = realOpen(name, version);
+      req.addEventListener('success', () => opened.push(req.result));
+      return req;
+    };
+    globalThis.indexedDB = factory;
+    return opened;
+  }
+
+  it('saveWorkout succeeds after the connection was closed underneath', async () => {
+    const opened = captureConnections();
+    await saveWorkout(workout('a', '2026-01-01T10:00:00.000Z', null));
+    expect(opened).toHaveLength(1);
+    opened[0].close(); // no "close" event: the cached connection is now unusable
+    await saveWorkout(workout('b', '2026-02-01T10:00:00.000Z', null));
+    expect((await listWorkouts()).map((w) => w.id)).toEqual(['b', 'a']);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('opens a fresh connection after the browser terminated it', async () => {
+    const opened = captureConnections();
+    await saveWorkout(workout('a', '2026-01-01T10:00:00.000Z', null));
+    // fires the connection's "close" event, like iOS dropping it
+    forceCloseDatabase(opened[0] as unknown as Parameters<typeof forceCloseDatabase>[0]);
+    await saveWorkout(workout('b', '2026-02-01T10:00:00.000Z', null));
+    expect((await listWorkouts()).map((w) => w.id)).toEqual(['b', 'a']);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('retries opening after a failed open', async () => {
+    // A newer database version makes openDB(…, 1) reject with VersionError.
+    const factory = globalThis.indexedDB;
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.open('lifemax', 2);
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+    await expect(listExercises()).rejects.toBeDefined();
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.deleteDatabase('lifemax');
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    await saveExercise({ id: 'e1', name: 'Bankdrücken', kind: 'weight' });
+    expect((await listExercises()).map((e) => e.id)).toEqual(['e1']);
   });
 });

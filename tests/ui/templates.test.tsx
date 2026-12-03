@@ -177,4 +177,13 @@ describe('templates and exercises', () => {
     expect(nav.getByRole('button', { name: 'Training' }).getAttribute('aria-current')).toBe('page');
     expect(nav.getByRole('button', { name: 'Start' }).getAttribute('aria-current')).toBeNull();
   });
+
+  it('long nav labels break only at the soft hyphen, names stay whole', async () => {
+    render(<App />);
+    await screen.findByText('Oberkörper');
+    const nav = within(screen.getByRole('navigation'));
+    expect(nav.getByRole('button', { name: 'Fortschritt' }).textContent).toBe('Fort­schritt');
+    expect(nav.getByRole('button', { name: 'Training' }).textContent).toBe('Trai­ning');
+    expect(nav.getByRole('button', { name: 'Start' }).textContent).toBe('Start');
+  });
 });

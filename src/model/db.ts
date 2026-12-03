@@ -11,20 +11,53 @@ interface LifemaxDb extends DBSchema {
 const DB_NAME = 'lifemax';
 const META_KEY = 'meta';
 
-let dbPromise: Promise<IDBPDatabase<LifemaxDb>> | null = null;
+type Db = IDBPDatabase<LifemaxDb>;
 
-function db(): Promise<IDBPDatabase<LifemaxDb>> {
+let dbPromise: Promise<Db> | null = null;
+
+/**
+ * Cached connection. The cache is dropped when opening fails and when the browser
+ * terminates the connection (iOS can do that for backgrounded web apps), so the
+ * next call opens a fresh one instead of failing until the app restarts.
+ */
+function db(): Promise<Db> {
   if (!dbPromise) {
-    dbPromise = openDB<LifemaxDb>(DB_NAME, 1, {
+    const forget = () => {
+      if (dbPromise === p) dbPromise = null;
+    };
+    const p: Promise<Db> = openDB<LifemaxDb>(DB_NAME, 1, {
       upgrade(d) {
         d.createObjectStore('exercises', { keyPath: 'id' });
         d.createObjectStore('templates', { keyPath: 'id' });
         d.createObjectStore('workouts', { keyPath: 'id' }).createIndex('startedAt', 'startedAt');
         d.createObjectStore('meta');
       },
+      terminated: forget, // the connection's "close" event
+    }).catch((err: unknown) => {
+      forget();
+      throw err;
     });
+    dbPromise = p;
   }
   return dbPromise;
+}
+
+/** Errors a dead connection throws; worth one retry with a fresh connection. */
+function isConnectionError(err: unknown): boolean {
+  const name = err instanceof Error || err instanceof DOMException ? err.name : '';
+  return name === 'InvalidStateError' || name === 'UnknownError';
+}
+
+/** Runs fn on the connection; on a dead connection retries once with a fresh one. */
+async function withDb<T>(fn: (d: Db) => Promise<T>): Promise<T> {
+  const p = db();
+  try {
+    return await fn(await p);
+  } catch (err) {
+    if (!isConnectionError(err)) throw err;
+    if (dbPromise === p) dbPromise = null;
+    return fn(await db());
+  }
 }
 
 /** Closes the connection; the next call reopens it. Used by tests. */
@@ -32,35 +65,43 @@ export async function closeDb(): Promise<void> {
   if (!dbPromise) return;
   const p = dbPromise;
   dbPromise = null;
-  (await p).close();
+  try {
+    (await p).close();
+  } catch {
+    // opening had failed: nothing to close
+  }
 }
 
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'de-CH');
+
 export async function saveExercise(e: Exercise): Promise<void> {
-  await (await db()).put('exercises', e);
+  await withDb((d) => d.put('exercises', e));
 }
+/** Sorted by name. */
 export async function listExercises(): Promise<Exercise[]> {
-  return (await db()).getAll('exercises');
+  return (await withDb((d) => d.getAll('exercises'))).sort(byName);
 }
 export async function deleteExercise(id: string): Promise<void> {
-  await (await db()).delete('exercises', id);
+  await withDb((d) => d.delete('exercises', id));
 }
 
 export async function saveTemplate(t: Template): Promise<void> {
-  await (await db()).put('templates', t);
+  await withDb((d) => d.put('templates', t));
 }
+/** Sorted by name. */
 export async function listTemplates(): Promise<Template[]> {
-  return (await db()).getAll('templates');
+  return (await withDb((d) => d.getAll('templates'))).sort(byName);
 }
 export async function deleteTemplate(id: string): Promise<void> {
-  await (await db()).delete('templates', id);
+  await withDb((d) => d.delete('templates', id));
 }
 
 export async function saveWorkout(w: Workout): Promise<void> {
-  await (await db()).put('workouts', w);
+  await withDb((d) => d.put('workouts', w));
 }
 /** Newest first. */
 export async function listWorkouts(): Promise<Workout[]> {
-  const all = await (await db()).getAllFromIndex('workouts', 'startedAt');
+  const all = await withDb((d) => d.getAllFromIndex('workouts', 'startedAt'));
   return all.reverse();
 }
 export async function getOpenWorkout(): Promise<Workout | null> {
@@ -69,10 +110,10 @@ export async function getOpenWorkout(): Promise<Workout | null> {
 }
 
 export async function getMeta(): Promise<Meta> {
-  return (await (await db()).get('meta', META_KEY)) ?? { lastBackupAt: null };
+  return (await withDb((d) => d.get('meta', META_KEY))) ?? { lastBackupAt: null };
 }
 export async function setMeta(m: Meta): Promise<void> {
-  await (await db()).put('meta', m, META_KEY);
+  await withDb((d) => d.put('meta', m, META_KEY));
 }
 
 /** Replaces all data in a single transaction; any invalid record aborts and keeps the old data. */
@@ -82,8 +123,10 @@ export async function replaceAll(data: {
   workouts: Workout[];
   meta: Meta;
 }): Promise<void> {
-  const d = await db();
-  const tx = d.transaction(['exercises', 'templates', 'workouts', 'meta'], 'readwrite');
+  // Only opening the transaction is retried on a dead connection, never a half-done replace.
+  const tx = await withDb(async (d) =>
+    d.transaction(['exercises', 'templates', 'workouts', 'meta'], 'readwrite'),
+  );
   try {
     await Promise.all([
       tx.objectStore('exercises').clear(),

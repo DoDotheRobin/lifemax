@@ -133,6 +133,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
     const next = fn(w);
     current.current = next;
     setWorkout(next);
+    if (unticked(next) === 0) setConfirming(false); // nothing left to ask about
     void guard(() => saveWorkout(next));
   }
 
@@ -235,6 +236,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
   const kindOf = (id: string) => exercises.find((e) => e.id === id)?.kind;
   const inWorkout = new Set([...workout.exercises, ...workout.runs].map((e) => e.exerciseId));
   const available = exercises.filter((e) => !inWorkout.has(e.id));
+  const openSets = unticked(workout);
 
   return (
     <section>
@@ -329,9 +331,9 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
         </div>
       )}
 
-      {confirming ? (
+      {confirming && openSets > 0 ? (
         <FinishCheck
-          count={unticked(workout)}
+          count={openSets}
           onAllDone={() => finish(true)}
           onOnlyTicked={() => finish(false)}
           onContinue={() => setConfirming(false)}
