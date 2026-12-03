@@ -11,6 +11,9 @@ interface Props {
   /** When a workout is open, "Training fortsetzen" replaces the start options. */
   hasOpenWorkout?: boolean;
   onContinue?: () => void;
+  /** Neutral backup reminder with a button that opens the Backup tab. */
+  backupHint?: string | null;
+  onOpenBackup?: () => void;
 }
 
 export function Home({
@@ -21,8 +24,19 @@ export function Home({
   onStartFree,
   hasOpenWorkout = false,
   onContinue,
+  backupHint = null,
+  onOpenBackup,
 }: Props) {
   const nameOf = (id: string) => exercises.find((e) => e.id === id)?.name ?? '';
+  const hint =
+    backupHint && onOpenBackup ? (
+      <div class="panel">
+        <p class="stat">{backupHint}</p>
+        <button type="button" onClick={onOpenBackup}>
+          Daten sichern
+        </button>
+      </div>
+    ) : null;
 
   if (hasOpenWorkout && onContinue) {
     return (
@@ -38,6 +52,7 @@ export function Home({
             Vorlagen bearbeiten
           </button>
         </div>
+        {hint}
       </section>
     );
   }
@@ -81,6 +96,7 @@ export function Home({
           Vorlagen bearbeiten
         </button>
       </div>
+      {hint}
     </section>
   );
 }

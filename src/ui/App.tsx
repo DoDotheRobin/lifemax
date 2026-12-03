@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { getOpenWorkout, listExercises, listTemplates, listWorkouts, saveWorkout } from '../model/db';
+import { backupHintText } from '../logic/backup';
+import { getMeta, getOpenWorkout, listExercises, listTemplates, listWorkouts, saveWorkout } from '../model/db';
 import { seedIfEmpty } from '../model/seed';
 import type { Exercise, Template } from '../model/types';
 import { ErrorMessage, LOAD_ERROR, useGuard } from './ErrorMessage';
 import { Home } from './Home';
+import { Progress } from './Progress';
+import { Settings } from './Settings';
 import { Templates } from './Templates';
 import { newWorkout, WorkoutScreen } from './Workout';
 
@@ -16,8 +19,26 @@ const NAV: { screen: Screen; label: string }[] = [
   { screen: 'backup', label: 'Backup' },
 ];
 
+/** Remounts the whole app after an import so every screen loads the new data. */
 export function App() {
-  const [screen, setScreen] = useState<Screen>('start');
+  const [generation, setGeneration] = useState(0);
+  const [imported, setImported] = useState(false);
+  return (
+    <AppInner
+      key={generation}
+      imported={imported}
+      onImported={() => {
+        setImported(true);
+        setGeneration((g) => g + 1);
+      }}
+    />
+  );
+}
+
+function AppInner({ imported, onImported }: { imported: boolean; onImported: () => void }) {
+  const [screen, setScreen] = useState<Screen>(imported ? 'backup' : 'start');
+  const [notice, setNotice] = useState<string | null>(imported ? 'Daten geladen' : null);
+  const [backupHint, setBackupHint] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [hasOpenWorkout, setHasOpenWorkout] = useState(false);
@@ -37,11 +58,18 @@ export function App() {
     (async () => {
       try {
         await seedIfEmpty();
-        const [t, e, open] = await Promise.all([listTemplates(), listExercises(), getOpenWorkout()]);
+        const [t, e, open, meta, workouts] = await Promise.all([
+          listTemplates(),
+          listExercises(),
+          getOpenWorkout(),
+          getMeta(),
+          listWorkouts(),
+        ]);
         if (cancelled) return;
         setTemplates(t);
         setExercises(e);
         setHasOpenWorkout(open !== null);
+        setBackupHint(backupHintText(meta, workouts, new Date()));
       } catch {
         if (!cancelled) setLoadError(true);
       }
@@ -53,9 +81,13 @@ export function App() {
 
   function go(next: Screen) {
     setScreen(next);
+    setNotice(null);
     if (next === 'start') {
-      getOpenWorkout()
-        .then((open) => setHasOpenWorkout(open !== null))
+      Promise.all([getOpenWorkout(), getMeta(), listWorkouts()])
+        .then(([open, meta, workouts]) => {
+          setHasOpenWorkout(open !== null);
+          setBackupHint(backupHintText(meta, workouts, new Date()));
+        })
         .catch(() => setLoadError(true));
     }
   }
@@ -95,6 +127,8 @@ export function App() {
           onStartFree={() => start(null)}
           hasOpenWorkout={hasOpenWorkout}
           onContinue={() => setScreen('training')}
+          backupHint={backupHint}
+          onOpenBackup={() => go('backup')}
         />
       </>
     );
@@ -120,18 +154,10 @@ export function App() {
         />
       </>
     );
+  } else if (screen === 'progress') {
+    content = <Progress />;
   } else {
-    // Placeholders; Task 5 replaces these.
-    const text: Record<string, string> = {
-      progress: 'Fortschritt',
-      backup: 'Backup',
-    };
-    content = (
-      <section>
-        <h1>{text[screen]}</h1>
-        <p class="note">Dieser Bereich folgt.</p>
-      </section>
-    );
+    content = <Settings onImported={onImported} notice={notice} />;
   }
 
   return (

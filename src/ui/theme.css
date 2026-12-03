@@ -330,6 +330,16 @@ ol.sets {
   font-weight: 700;
 }
 
+.stat {
+  margin: 0.5rem 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.chart {
+  margin: 1rem 0;
+}
+
 .sticky-alert {
   position: sticky;
   top: 0;
