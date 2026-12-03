@@ -53,6 +53,12 @@ describe('prefillSets', () => {
     result[0].reps = 99;
     expect(last[0].reps).toBe(8);
   });
+  it('drops the "done" flag so prefilled sets start not done', () => {
+    const last = [{ reps: 8, weightKg: 60, done: true }, { reps: 7, weightKg: null, done: true }];
+    const result = prefillSets('weight', last);
+    expect(result).toEqual([{ reps: 8, weightKg: 60 }, { reps: 7, weightKg: null }]);
+    for (const s of result) expect('done' in s).toBe(false);
+  });
 });
 
 describe('weightSeries', () => {

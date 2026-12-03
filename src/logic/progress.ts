@@ -18,7 +18,7 @@ export function lastSetsFor(exerciseId: string, workouts: Workout[]): SetEntry[]
 }
 
 export function prefillSets(kind: ExerciseKind, last: SetEntry[] | null): SetEntry[] {
-  if (last) return last.map((s) => ({ ...s }));
+  if (last) return last.map((s) => ({ reps: s.reps, weightKg: s.weightKg }));
   const weightKg = kind === 'weight' ? 20 : null;
   return Array.from({ length: 3 }, () => ({ reps: 10, weightKg }));
 }
