@@ -3,6 +3,7 @@ import { backupHintText } from '../logic/backup';
 import { getMeta, getOpenWorkout, listExercises, listTemplates, listWorkouts, saveWorkout } from '../model/db';
 import { seedIfEmpty } from '../model/seed';
 import type { Exercise, Template } from '../model/types';
+import { BrowserNotice, BrowserStartConfirm, isBrowserMode } from './BrowserNotice';
 import { ErrorMessage, LOAD_ERROR, useGuard } from './ErrorMessage';
 import { Home } from './Home';
 import { Progress } from './Progress';
@@ -12,11 +13,12 @@ import { newWorkout, WorkoutScreen } from './Workout';
 
 type Screen = 'start' | 'templates' | 'training' | 'progress' | 'backup';
 
-const NAV: { screen: Screen; label: string }[] = [
-  { screen: 'start', label: 'Start' },
-  { screen: 'training', label: 'Training' },
-  { screen: 'progress', label: 'Fortschritt' },
-  { screen: 'backup', label: 'Backup' },
+/** Visible labels carry soft hyphens so narrow phones break only there; `name` is the accessible name. */
+const NAV: { screen: Screen; name: string; label: string }[] = [
+  { screen: 'start', name: 'Start', label: 'Start' },
+  { screen: 'training', name: 'Training', label: 'Trai­ning' },
+  { screen: 'progress', name: 'Fortschritt', label: 'Fort­schritt' },
+  { screen: 'backup', name: 'Backup', label: 'Backup' },
 ];
 
 /** Remounts the whole app after an import so every screen loads the new data. */
@@ -44,6 +46,9 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
   const [hasOpenWorkout, setHasOpenWorkout] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [workoutKey, setWorkoutKey] = useState(0);
+  const [browserMode] = useState(isBrowserMode);
+  /** Browser mode: a new workout waits for "Trotzdem hier im Browser eintragen". */
+  const [pendingStart, setPendingStart] = useState<{ template: Template | null } | null>(null);
   const starting = useRef(false);
   const { error, guard } = useGuard();
 
@@ -82,6 +87,7 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
   function go(next: Screen) {
     setScreen(next);
     setNotice(null);
+    setPendingStart(null);
     if (next === 'start') {
       Promise.all([getOpenWorkout(), getMeta(), listWorkouts()])
         .then(([open, meta, workouts]) => {
@@ -92,14 +98,19 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
     }
   }
 
-  async function start(template: Template | null) {
+  async function start(template: Template | null, confirmed = false) {
     if (starting.current) return; // ignore a double tap
     starting.current = true;
     await guard(async () => {
       // Never two open workouts: an open one is continued instead.
       if ((await getOpenWorkout()) === null) {
+        if (browserMode && !confirmed) {
+          setPendingStart({ template });
+          return;
+        }
         await saveWorkout(newWorkout(template, exercises, await listWorkouts()));
       }
+      setPendingStart(null);
       setHasOpenWorkout(true);
       setWorkoutKey((k) => k + 1); // remount the workout screen so it loads the open workout
       setScreen('training');
@@ -110,14 +121,28 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
   // Templates screen belongs to the "Start" tab.
   const activeTab: Screen = screen === 'templates' ? 'start' : screen;
 
+  const browserNote = browserMode ? <BrowserNotice /> : null;
+
   let content;
   if (loadError) {
     content = <ErrorMessage message={LOAD_ERROR} />;
   } else if (templates === null) {
     content = <p class="note">Lädt…</p>;
+  } else if (pendingStart && (screen === 'start' || screen === 'training')) {
+    content = (
+      <section>
+        {browserNote}
+        <ErrorMessage message={error} />
+        <BrowserStartConfirm
+          onConfirm={() => void start(pendingStart.template, true)}
+          onCancel={() => setPendingStart(null)}
+        />
+      </section>
+    );
   } else if (screen === 'start') {
     content = (
       <>
+        {browserNote && <section>{browserNote}</section>}
         <ErrorMessage message={error} />
         <Home
           templates={templates}
@@ -144,6 +169,7 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
   } else if (screen === 'training') {
     content = (
       <>
+        {browserNote && <section>{browserNote}</section>}
         <ErrorMessage message={error} />
         <WorkoutScreen
           key={workoutKey}
@@ -170,6 +196,7 @@ function AppInner({ imported, onImported }: { imported: boolean; onImported: () 
             type="button"
             class={activeTab === n.screen ? 'nav-btn active' : 'nav-btn'}
             aria-current={activeTab === n.screen ? 'page' : undefined}
+            aria-label={n.label === n.name ? undefined : n.name}
             onClick={() => go(n.screen)}
           >
             {n.label}

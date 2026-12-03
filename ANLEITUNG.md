@@ -8,17 +8,20 @@ Lifemaxxxxing ist eine App für dein iPhone. Damit trägst du deine Trainings ei
 
 1. Öffne auf dem iPhone **Safari** (nicht Chrome).
 2. Gib diese Adresse ein: https://DEIN-NAME.github.io/lifemax/
-3. Tippe unten auf den **Teilen**-Knopf (das Quadrat mit dem Pfeil nach oben).
+3. Tippe auf **•••** (drei Punkte, falls nötig) und dann auf **Teilen** (das Quadrat mit dem Pfeil nach oben).
 4. Scrolle im Menü nach unten.
 5. Tippe auf **Zum Home-Bildschirm**.
-6. Tippe oben rechts auf **Hinzufügen**.
-7. Schliesse Safari. Auf dem Home-Bildschirm ist jetzt ein neues Symbol.
-8. Öffne die App einmal vom Home-Bildschirm aus, solange du Internet hast. Dabei lädt sie sich ganz auf dein iPhone.
-9. Test: Schalte den **Flugmodus** ein und öffne die App wieder. Sie sollte ganz normal starten.
+6. Der Schalter **Als Web-App öffnen** muss eingeschaltet bleiben.
+7. Tippe oben rechts auf **Hinzufügen**.
+8. Schliesse Safari. Auf dem Home-Bildschirm ist jetzt ein neues Symbol.
+9. Öffne die App einmal vom Home-Bildschirm aus, solange du Internet hast. Dabei lädt sie sich ganz auf dein iPhone.
+10. Test: Schalte den **Flugmodus** ein und öffne die App wieder. Sie sollte ganz normal starten.
+
+**Wichtig:** Öffne Lifemax zum Eintragen immer über das Symbol auf dem Home-Bildschirm. Safari hat einen eigenen Speicher. Was du in Safari einträgst, kommt nicht in die App auf dem Home-Bildschirm.
 
 ## 3. Erinnerungen einrichten
 
-Du legst drei Erinnerungen in der iPhone-App **Erinnerungen** an. Wiederhole die Schritte für jede der drei.
+Du legst drei Erinnerungen in der iPhone-App **Erinnerungen** an. Sie sind nur ein Anstoss. Eintragen tust du danach immer in der App über das Symbol auf dem Home-Bildschirm. Wiederhole die Schritte für jede der drei.
 
 1. Öffne die App **Erinnerungen**.
 2. Tippe unten auf **Neue Erinnerung**.
@@ -27,16 +30,16 @@ Du legst drei Erinnerungen in der iPhone-App **Erinnerungen** an. Wiederhole die
 5. Schalte **Datum** ein und wähle den Tag.
 6. Schalte **Uhrzeit** ein und wähle die Zeit.
 7. Tippe auf **Wiederholen** und wähle die Wiederholung.
-8. Tippe auf das Feld **URL** und füge diese Adresse ein: https://DEIN-NAME.github.io/lifemax/
+8. Lass das Feld **URL** leer. Ein Link würde Safari öffnen, nicht die App.
 9. Tippe oben rechts auf **Fertig**.
 
 Die drei Erinnerungen:
 
-- Morgens: Titel "Lifemax: Was steht heute an?", Uhrzeit 07:00, Wiederholen: **Täglich**.
+- Morgens: Titel "Lifemax: Heute Training?", Uhrzeit 07:00, Wiederholen: **Täglich**.
 - Abends: Titel "Lifemax: Training eintragen", Uhrzeit 20:00, Wiederholen: **Täglich**.
-- Sonntag: Titel "Lifemax: Wochenblick", Sonntag, Uhrzeit 18:00, Wiederholen: **Jede Woche**.
+- Sonntag: Titel "Lifemax: Fortschritt anschauen", Sonntag, Uhrzeit 18:00, Wiederholen: **Wöchentlich**.
 
-Wenn du in der Erinnerung auf den Link tippst, öffnet sich Safari. Das ist normal: iOS öffnet Links immer so. Die App funktioniert dort genauso. Du kannst sie auch einfach über das Symbol auf dem Home-Bildschirm öffnen.
+Wenn die Erinnerung kommt: Geh auf den Home-Bildschirm und tippe auf das Lifemax-Symbol.
 
 ## 4. Backup
 
@@ -62,8 +65,11 @@ Die App zeigt dir nach 30 Tagen ohne Backup einen ruhigen Hinweis. Das ist nur e
 **Die App zeigt eine alte Version.**
 Schliesse die App ganz: Wische vom unteren Rand nach oben, halte kurz und wische die App nach oben weg. Öffne sie dann zweimal neu. Danach ist die neue Version da.
 
+**Oben steht "Du bist im Browser".**
+Die App läuft gerade in Safari, nicht als App vom Home-Bildschirm. Safari hat einen eigenen Speicher: Was du hier einträgst, kommt nicht in die App, nicht in den Fortschritt und nicht ins Backup. Schliesse Safari und tippe auf das Lifemax-Symbol auf dem Home-Bildschirm.
+
 **Meine Daten sind weg.**
-Die Daten liegen nur auf diesem iPhone. Sie gehen verloren, wenn du die App vom Home-Bildschirm löschst oder in den Einstellungen die Safari-Websitedaten löschst. Mach darum vorher ein Backup (Abschnitt 4).
+Hast du die App vielleicht in Safari geöffnet statt über das Symbol auf dem Home-Bildschirm? Dann siehst du oben "Du bist im Browser". Schliesse Safari und öffne die App über das Symbol. Die Daten liegen nur auf diesem iPhone. Sie gehen verloren, wenn du die App vom Home-Bildschirm löschst oder in den Einstellungen die Safari-Websitedaten löschst. Mach darum vorher ein Backup (Abschnitt 4).
 
 **Ich habe ein neues iPhone.**
 Installiere die App neu (Abschnitt 2). Öffne dann den Tab **Backup**, tippe auf **Daten laden** und wähle deine Backup-Datei aus.
