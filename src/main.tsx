@@ -1,8 +1,5 @@
 import { render } from 'preact';
 import './ui/theme.css';
-
-function App() {
-  return <h1>Lifemax</h1>;
-}
+import { App } from './ui/App';
 
 render(<App />, document.getElementById('app')!);
