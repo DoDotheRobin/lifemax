@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
-import { listExercises, listTemplates } from '../model/db';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { getOpenWorkout, listExercises, listTemplates, listWorkouts, saveWorkout } from '../model/db';
 import { seedIfEmpty } from '../model/seed';
 import type { Exercise, Template } from '../model/types';
-import { ErrorMessage, LOAD_ERROR } from './ErrorMessage';
+import { ErrorMessage, LOAD_ERROR, useGuard } from './ErrorMessage';
 import { Home } from './Home';
 import { Templates } from './Templates';
+import { newWorkout, WorkoutScreen } from './Workout';
 
 type Screen = 'start' | 'templates' | 'training' | 'progress' | 'backup';
 
@@ -19,7 +20,10 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('start');
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [hasOpenWorkout, setHasOpenWorkout] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const starting = useRef(false);
+  const { error, guard } = useGuard();
 
   const reload = useCallback(async () => {
     const [t, e] = await Promise.all([listTemplates(), listExercises()]);
@@ -32,10 +36,11 @@ export function App() {
     (async () => {
       try {
         await seedIfEmpty();
-        const [t, e] = await Promise.all([listTemplates(), listExercises()]);
+        const [t, e, open] = await Promise.all([listTemplates(), listExercises(), getOpenWorkout()]);
         if (cancelled) return;
         setTemplates(t);
         setExercises(e);
+        setHasOpenWorkout(open !== null);
       } catch {
         if (!cancelled) setLoadError(true);
       }
@@ -44,6 +49,27 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  function go(next: Screen) {
+    setScreen(next);
+    if (next === 'start') {
+      getOpenWorkout()
+        .then((open) => setHasOpenWorkout(open !== null))
+        .catch(() => setLoadError(true));
+    }
+  }
+
+  async function start(template: Template | null) {
+    if (starting.current) return; // ignore a double tap
+    starting.current = true;
+    await guard(async () => {
+      const w = newWorkout(template, exercises, await listWorkouts());
+      await saveWorkout(w);
+      setHasOpenWorkout(true);
+      setScreen('training');
+    });
+    starting.current = false;
+  }
 
   // Templates screen belongs to the "Start" tab.
   const activeTab: Screen = screen === 'templates' ? 'start' : screen;
@@ -55,11 +81,18 @@ export function App() {
     content = <p class="note">Lädt…</p>;
   } else if (screen === 'start') {
     content = (
-      <Home
-        templates={templates}
-        exercises={exercises}
-        onEditTemplates={() => setScreen('templates')}
-      />
+      <>
+        <ErrorMessage message={error} />
+        <Home
+          templates={templates}
+          exercises={exercises}
+          onEditTemplates={() => setScreen('templates')}
+          onStart={start}
+          onStartFree={() => start(null)}
+          hasOpenWorkout={hasOpenWorkout}
+          onContinue={() => setScreen('training')}
+        />
+      </>
     );
   } else if (screen === 'templates') {
     content = (
@@ -67,13 +100,16 @@ export function App() {
         templates={templates}
         exercises={exercises}
         onChange={reload}
-        onBack={() => setScreen('start')}
+        onBack={() => go('start')}
       />
     );
+  } else if (screen === 'training') {
+    content = (
+      <WorkoutScreen exercises={exercises} onExercisesChange={reload} onBackToStart={() => go('start')} />
+    );
   } else {
-    // Placeholders; Tasks 4 and 5 replace these.
+    // Placeholders; Task 5 replaces these.
     const text: Record<string, string> = {
-      training: 'Training',
       progress: 'Fortschritt',
       backup: 'Backup',
     };
@@ -95,7 +131,7 @@ export function App() {
             type="button"
             class={activeTab === n.screen ? 'nav-btn active' : 'nav-btn'}
             aria-current={activeTab === n.screen ? 'page' : undefined}
-            onClick={() => setScreen(n.screen)}
+            onClick={() => go(n.screen)}
           >
             {n.label}
           </button>

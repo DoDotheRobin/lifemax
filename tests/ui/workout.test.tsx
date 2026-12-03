@@ -1,0 +1,426 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as db from '../../src/model/db';
+import { App } from '../../src/ui/App';
+import {
+  closeDb,
+  getOpenWorkout,
+  listExercises,
+  listWorkouts,
+  saveExercise,
+  saveTemplate,
+  saveWorkout,
+} from '../../src/model/db';
+import type { SetEntry, Workout } from '../../src/model/types';
+
+beforeEach(async () => {
+  await closeDb();
+  globalThis.indexedDB = new IDBFactory();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+function click(name: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
+function finished(id: string, startedAt: string, exercises: Workout['exercises'], runs: Workout['runs'] = []): Workout {
+  return { id, startedAt, finishedAt: startedAt, templateId: null, exercises, runs };
+}
+
+const sets = (n: number, reps: number, weightKg: number | null): SetEntry[] =>
+  Array.from({ length: n }, () => ({ reps, weightKg }));
+
+/** Bankdrücken (weight), Klimmzüge (bodyweight), Schulterdrücken (weight), Lauf 5 km (run). */
+async function seedBasics() {
+  await saveExercise({ id: 'e1', name: 'Bankdrücken', kind: 'weight' });
+  await saveExercise({ id: 'e2', name: 'Klimmzüge', kind: 'bodyweight' });
+  await saveExercise({ id: 'e3', name: 'Schulterdrücken', kind: 'weight' });
+  await saveExercise({ id: 'r1', name: 'Lauf 5 km', kind: 'run' });
+  await saveTemplate({ id: 't1', name: 'Push', exerciseIds: ['e1', 'e2', 'e3'] });
+  await saveTemplate({ id: 't2', name: 'Laufen', exerciseIds: ['r1'] });
+}
+
+async function startTemplate(name: string) {
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+  await screen.findByRole('button', { name: 'Training beenden' });
+}
+
+const exerciseBox = (name: string) => within(screen.getByRole('article', { name }));
+
+async function openSets(): Promise<SetEntry[][]> {
+  const w = await getOpenWorkout();
+  return w ? w.exercises.map((e) => e.sets) : [];
+}
+
+describe('workout logging (brief)', () => {
+  it('prefills sets from the last finished workout', async () => {
+    await seedBasics();
+    await saveWorkout(finished('old', '2026-01-01T10:00:00.000Z', [{ exerciseId: 'e1', sets: sets(3, 10, 50) }]));
+    await saveWorkout(
+      finished('w0', '2026-01-08T10:00:00.000Z', [
+        { exerciseId: 'e1', sets: sets(3, 8, 60) },
+        { exerciseId: 'e2', sets: sets(3, 10, null) },
+      ]),
+    );
+    await startTemplate('Push');
+
+    const bank = exerciseBox('Bankdrücken');
+    expect(bank.getByText('Letztes Mal: 3 × 8 × 60 kg')).toBeTruthy();
+    for (const n of [1, 2, 3]) {
+      expect((bank.getByLabelText(`Gewicht in kg, Satz ${n}`) as HTMLInputElement).value).toBe('60');
+      expect((bank.getByLabelText(`Wiederholungen, Satz ${n}`) as HTMLInputElement).value).toBe('8');
+    }
+    const pull = exerciseBox('Klimmzüge');
+    expect(pull.getByText('Letztes Mal: 3 × 10 Wdh')).toBeTruthy();
+    expect(pull.queryByLabelText('Gewicht in kg, Satz 1')).toBeNull();
+    expect(pull.queryByRole('button', { name: /Gewicht plus/ })).toBeNull();
+
+    // first time ever: no "Letztes Mal" line, defaults
+    const shoulder = exerciseBox('Schulterdrücken');
+    expect(shoulder.queryByText(/Letztes Mal/)).toBeNull();
+    expect((shoulder.getByLabelText('Gewicht in kg, Satz 1') as HTMLInputElement).value).toBe('20');
+
+    // stored open workout has no "done" flags yet
+    const stored = await openSets();
+    expect(stored[0]).toEqual(sets(3, 8, 60));
+  });
+
+  it('plus button adds 2.5 kg', async () => {
+    await seedBasics();
+    await saveWorkout(finished('w0', '2026-01-08T10:00:00.000Z', [{ exerciseId: 'e1', sets: sets(3, 8, 60) }]));
+    await startTemplate('Push');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    expect((bank.getByLabelText('Gewicht in kg, Satz 1') as HTMLInputElement).value).toBe('62,5');
+    await waitFor(async () => expect((await openSets())[0][0].weightKg).toBe(62.5));
+
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht minus 2,5 kg, Satz 2' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Wiederholungen plus 1, Satz 3' }));
+    await waitFor(async () => {
+      const s = (await openSets())[0];
+      expect(s[1].weightKg).toBe(57.5);
+      expect(s[2].reps).toBe(9);
+    });
+  });
+
+  it('typed "62,5" is stored as 62.5', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    const input = exerciseBox('Bankdrücken').getByLabelText('Gewicht in kg, Satz 2') as HTMLInputElement;
+    expect(input.getAttribute('inputmode')).toBe('decimal');
+    fireEvent.input(input, { target: { value: '62,5' } });
+    await waitFor(async () => expect((await openSets())[0][1].weightKg).toBe(62.5));
+    fireEvent.blur(input);
+    expect(input.value).toBe('62,5');
+
+    // dot is accepted as well
+    const reps = exerciseBox('Bankdrücken').getByLabelText('Wiederholungen, Satz 2') as HTMLInputElement;
+    fireEvent.input(reps, { target: { value: '12' } });
+    await waitFor(async () => expect((await openSets())[0][1].reps).toBe(12));
+    const w3 = exerciseBox('Bankdrücken').getByLabelText('Gewicht in kg, Satz 3') as HTMLInputElement;
+    fireEvent.input(w3, { target: { value: '70.5' } });
+    await waitFor(async () => expect((await openSets())[0][2].weightKg).toBe(70.5));
+  });
+
+  it('every change is saved; reloading shows "Training fortsetzen" with the same sets', async () => {
+    await seedBasics();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Push/ }));
+    await screen.findByRole('button', { name: 'Training beenden' });
+
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Wiederholungen minus 1, Satz 2' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 1 erledigt' }));
+    await waitFor(async () => {
+      const s = (await openSets())[0];
+      expect(s[0]).toEqual({ reps: 10, weightKg: 25, done: true });
+      expect(s[1].reps).toBe(9);
+    });
+
+    cleanup();
+    await closeDb();
+
+    render(<App />);
+    const cont = await screen.findByRole('button', { name: 'Training fortsetzen' });
+    // start options are replaced while a workout is open
+    expect(screen.queryByRole('button', { name: 'Frei starten' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Push/ })).toBeNull();
+    fireEvent.click(cont);
+    await screen.findByRole('button', { name: 'Training beenden' });
+    const again = exerciseBox('Bankdrücken');
+    expect((again.getByLabelText('Gewicht in kg, Satz 1') as HTMLInputElement).value).toBe('25');
+    expect((again.getByLabelText('Wiederholungen, Satz 2') as HTMLInputElement).value).toBe('9');
+    expect(again.getByRole('button', { name: 'Satz 1 erledigt' }).getAttribute('aria-pressed')).toBe('true');
+    expect(again.getByRole('button', { name: 'Satz 2 erledigt' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')!.textContent).toBe('Training');
+  });
+
+  it('run entry shows pace "5:00 /km" for 5 km in 25:00', async () => {
+    await seedBasics();
+    await startTemplate('Laufen');
+    // placeholder stored immediately so it survives a restart
+    expect((await getOpenWorkout())!.runs).toEqual([{ exerciseId: 'r1', distanceKm: 0, durationSec: 0 }]);
+
+    const run = exerciseBox('Lauf 5 km');
+    const dist = run.getByLabelText('Distanz in km') as HTMLInputElement;
+    const time = run.getByLabelText('Zeit (mm:ss)') as HTMLInputElement;
+    expect(dist.value).toBe('');
+    expect(time.value).toBe('');
+    expect(run.getByText('Tempo: –')).toBeTruthy();
+
+    fireEvent.input(dist, { target: { value: '5' } });
+    expect(run.getByText('Tempo: –')).toBeTruthy();
+    fireEvent.input(time, { target: { value: '25:00' } });
+    expect(run.getByText('Tempo: 5:00 /km')).toBeTruthy();
+    await waitFor(async () =>
+      expect((await getOpenWorkout())!.runs).toEqual([{ exerciseId: 'r1', distanceKm: 5, durationSec: 1500 }]),
+    );
+  });
+
+  it('finish screen lists exercises with higher top weight than last time', async () => {
+    await seedBasics();
+    await saveWorkout(
+      finished('w0', '2026-01-08T10:00:00.000Z', [
+        { exerciseId: 'e1', sets: sets(2, 8, 60) },
+        { exerciseId: 'e2', sets: sets(2, 8, null) },
+        { exerciseId: 'e3', sets: sets(2, 8, 40) },
+      ]),
+    );
+    await startTemplate('Push');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 1 erledigt' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 2 erledigt' }));
+    const pull = exerciseBox('Klimmzüge');
+    fireEvent.click(pull.getByRole('button', { name: 'Wiederholungen plus 1, Satz 1' }));
+    fireEvent.click(pull.getByRole('button', { name: 'Wiederholungen plus 1, Satz 1' }));
+    fireEvent.click(pull.getByRole('button', { name: 'Satz 1 erledigt' }));
+    const shoulder = exerciseBox('Schulterdrücken');
+    fireEvent.click(shoulder.getByRole('button', { name: 'Satz 1 erledigt' }));
+
+    click('Training beenden');
+    await screen.findByText('Bankdrücken: 60 → 62,5 kg');
+    expect(screen.getByText('Klimmzüge: 8 → 10 Wdh')).toBeTruthy();
+    expect(screen.queryByText(/Schulterdrücken/)).toBeNull();
+
+    const [w] = await listWorkouts();
+    expect(w.finishedAt).not.toBeNull();
+
+    click('Zurück zum Start');
+    await screen.findByRole('button', { name: /^Push/ });
+    expect(screen.queryByRole('button', { name: 'Training fortsetzen' })).toBeNull();
+  });
+});
+
+describe('workout logging (rulings R13/R14 and details)', () => {
+  it('"erledigt" toggles and on finish only done sets are kept, empty exercises and runs dropped', async () => {
+    await seedBasics();
+    await saveTemplate({ id: 't3', name: 'Mix', exerciseIds: ['e1', 'e2', 'r1'] });
+    await startTemplate('Mix');
+    const bank = exerciseBox('Bankdrücken');
+    const done2 = bank.getByRole('button', { name: 'Satz 2 erledigt' });
+    expect(done2.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(done2);
+    expect(done2.getAttribute('aria-pressed')).toBe('true');
+    expect(done2.textContent).toContain('✓');
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' })); // undo
+    await waitFor(async () => {
+      const s = (await openSets())[0];
+      expect(s.map((x) => x.done === true)).toEqual([false, true, false]);
+    });
+
+    click('Training beenden');
+    await screen.findByText('Training gespeichert');
+    const [w] = await listWorkouts();
+    expect(w.finishedAt).not.toBeNull();
+    expect(w.exercises).toEqual([{ exerciseId: 'e1', sets: [{ reps: 10, weightKg: 20, done: true }] }]);
+    expect(w.runs).toEqual([]);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('shows "Letztes Mal" per set when sets differ', async () => {
+    await seedBasics();
+    await saveWorkout(
+      finished('w0', '2026-01-08T10:00:00.000Z', [
+        { exerciseId: 'e1', sets: [{ reps: 10, weightKg: 60 }, { reps: 8, weightKg: 62.5 }] },
+        { exerciseId: 'e2', sets: [{ reps: 10, weightKg: null }, { reps: 8, weightKg: null }] },
+      ]),
+    );
+    await startTemplate('Push');
+    expect(exerciseBox('Bankdrücken').getByText('Letztes Mal: 10 × 60 kg, 8 × 62,5 kg')).toBeTruthy();
+    expect(exerciseBox('Klimmzüge').getByText('Letztes Mal: 10 Wdh, 8 Wdh')).toBeTruthy();
+  });
+
+  it('ignores the open workout for prefill and "Letztes Mal" (only finished count)', async () => {
+    await seedBasics();
+    await saveWorkout({
+      id: 'open',
+      startedAt: '2026-01-08T10:00:00.000Z',
+      finishedAt: null,
+      templateId: 't1',
+      exercises: [{ exerciseId: 'e1', sets: sets(1, 5, 99) }],
+      runs: [],
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Training fortsetzen' }));
+    const bank = within(await screen.findByRole('article', { name: 'Bankdrücken' }));
+    expect(bank.queryByText(/Letztes Mal/)).toBeNull();
+    expect((bank.getByLabelText('Gewicht in kg, Satz 1') as HTMLInputElement).value).toBe('99');
+  });
+
+  it('"+ Satz" copies the last set; minus never goes below 0', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.input(bank.getByLabelText('Gewicht in kg, Satz 3'), { target: { value: '42,5' } });
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 3 erledigt' }));
+    fireEvent.click(bank.getByRole('button', { name: '+ Satz' }));
+    expect((bank.getByLabelText('Gewicht in kg, Satz 4') as HTMLInputElement).value).toBe('42,5');
+    expect(bank.getByRole('button', { name: 'Satz 4 erledigt' }).getAttribute('aria-pressed')).toBe('false');
+    await waitFor(async () => expect((await openSets())[0][3]).toEqual({ reps: 10, weightKg: 42.5 }));
+
+    const pull = exerciseBox('Klimmzüge');
+    fireEvent.input(pull.getByLabelText('Wiederholungen, Satz 1'), { target: { value: '0' } });
+    fireEvent.click(pull.getByRole('button', { name: 'Wiederholungen minus 1, Satz 1' }));
+    expect((pull.getByLabelText('Wiederholungen, Satz 1') as HTMLInputElement).value).toBe('0');
+    fireEvent.input(bank.getByLabelText('Gewicht in kg, Satz 1'), { target: { value: '1' } });
+    fireEvent.click(bank.getByRole('button', { name: 'Gewicht minus 2,5 kg, Satz 1' }));
+    expect((bank.getByLabelText('Gewicht in kg, Satz 1') as HTMLInputElement).value).toBe('0');
+  });
+
+  it('invalid input is not saved and shows a neutral hint', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.input(bank.getByLabelText('Gewicht in kg, Satz 1'), { target: { value: 'abc' } });
+    expect(bank.getByText('Bitte eine Zahl eingeben, z.B. 62,5')).toBeTruthy();
+    fireEvent.input(bank.getByLabelText('Wiederholungen, Satz 1'), { target: { value: '8,5' } });
+    expect(bank.getByText('Bitte eine ganze Zahl eingeben')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await openSets())[0][0]).toEqual({ reps: 10, weightKg: 20 });
+
+    cleanup();
+    await closeDb();
+    globalThis.indexedDB = new IDBFactory();
+    await seedBasics();
+    await startTemplate('Laufen');
+    const run = exerciseBox('Lauf 5 km');
+    fireEvent.input(run.getByLabelText('Zeit (mm:ss)'), { target: { value: '25:99' } });
+    expect(run.getByText('Bitte Zeit eingeben, z.B. 25:00')).toBeTruthy();
+    fireEvent.input(run.getByLabelText('Distanz in km'), { target: { value: 'x' } });
+    expect(run.getByText('Bitte eine Zahl eingeben, z.B. 5,2')).toBeTruthy();
+    expect(run.getByText('Tempo: –')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await getOpenWorkout())!.runs[0]).toEqual({ exerciseId: 'r1', distanceKm: 0, durationSec: 0 });
+  });
+
+  it('run accepts "25" and "1:02:15" and survives a restart', async () => {
+    await seedBasics();
+    await startTemplate('Laufen');
+    const run = exerciseBox('Lauf 5 km');
+    fireEvent.input(run.getByLabelText('Distanz in km'), { target: { value: '10' } });
+    fireEvent.input(run.getByLabelText('Zeit (mm:ss)'), { target: { value: '1:02:15' } });
+    expect(run.getByText('Tempo: 6:14 /km')).toBeTruthy();
+    fireEvent.input(run.getByLabelText('Zeit (mm:ss)'), { target: { value: '50' } });
+    expect(run.getByText('Tempo: 5:00 /km')).toBeTruthy();
+    await waitFor(async () => expect((await getOpenWorkout())!.runs[0].durationSec).toBe(3000));
+
+    cleanup();
+    await closeDb();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Training fortsetzen' }));
+    const again = within(await screen.findByRole('article', { name: 'Lauf 5 km' }));
+    expect((again.getByLabelText('Distanz in km') as HTMLInputElement).value).toBe('10');
+    expect((again.getByLabelText('Zeit (mm:ss)') as HTMLInputElement).value).toBe('50:00');
+    expect(again.getByText('Tempo: 5:00 /km')).toBeTruthy();
+  });
+
+  it('"Frei starten" from Home, then "+ Übung" adds an existing and a new exercise', async () => {
+    await seedBasics();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Frei starten' }));
+    await screen.findByRole('button', { name: 'Training beenden' });
+    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')!.textContent).toBe('Training');
+    const w = (await getOpenWorkout())!;
+    expect(w.templateId).toBeNull();
+    expect(w.exercises).toEqual([]);
+
+    click('+ Übung');
+    click('Bankdrücken hinzufügen');
+    await screen.findByRole('article', { name: 'Bankdrücken' });
+
+    click('+ Übung');
+    expect(screen.queryByRole('button', { name: 'Bankdrücken hinzufügen' })).toBeNull();
+    click('Lauf 5 km hinzufügen');
+    await screen.findByRole('article', { name: 'Lauf 5 km' });
+
+    click('+ Übung');
+    fireEvent.input(screen.getByLabelText('Name der neuen Übung'), { target: { value: 'Dips' } });
+    click('Körpergewicht');
+    click('Übung anlegen');
+    const dips = within(await screen.findByRole('article', { name: 'Dips' }));
+    expect(dips.queryByLabelText('Gewicht in kg, Satz 1')).toBeNull();
+
+    await waitFor(async () => {
+      const open = (await getOpenWorkout())!;
+      const exs = await listExercises();
+      const dipsId = exs.find((e) => e.name === 'Dips')!.id;
+      expect(exs.find((e) => e.name === 'Dips')!.kind).toBe('bodyweight');
+      expect(open.exercises.map((e) => e.exerciseId)).toEqual(['e1', dipsId]);
+      expect(open.runs).toEqual([{ exerciseId: 'r1', distanceKm: 0, durationSec: 0 }]);
+    });
+  });
+
+  it('Training tab without an open workout offers "Frei starten"', async () => {
+    await seedBasics();
+    render(<App />);
+    await screen.findByRole('button', { name: /^Push/ });
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Training' }));
+    await screen.findByText('Kein offenes Training.');
+    click('Frei starten');
+    await screen.findByRole('button', { name: 'Training beenden' });
+    expect(await getOpenWorkout()).not.toBeNull();
+  });
+
+  it('shows "Training gespeichert" when nothing rose, then back to Start', async () => {
+    await seedBasics();
+    await saveWorkout(finished('w0', '2026-01-08T10:00:00.000Z', [{ exerciseId: 'e1', sets: sets(3, 8, 60) }]));
+    await startTemplate('Push');
+    fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Satz 1 erledigt' }));
+    click('Training beenden');
+    await screen.findByText('Training gespeichert');
+    expect(screen.queryByText(/→/)).toBeNull();
+    click('Zurück zum Start');
+    await screen.findByRole('button', { name: 'Frei starten' });
+  });
+
+  it('shows a neutral message when saving fails', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    const spy = vi.spyOn(db, 'saveWorkout').mockRejectedValue(new Error('blocked'));
+    fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Speichern hat nicht geklappt. Bitte nochmals versuchen.');
+    spy.mockRestore();
+  });
+
+  it('every control button has an accessible name', async () => {
+    await seedBasics();
+    await saveTemplate({ id: 't3', name: 'Mix', exerciseIds: ['e1', 'e2', 'r1'] });
+    await startTemplate('Mix');
+    for (const b of screen.getAllByRole('button')) {
+      const name = b.getAttribute('aria-label') ?? b.textContent ?? '';
+      expect(name.trim().length).toBeGreaterThan(1);
+    }
+    expect(document.body.textContent).not.toContain('ß');
+  });
+});

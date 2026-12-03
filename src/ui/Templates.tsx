@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { deleteTemplate, saveExercise, saveTemplate } from '../model/db';
-import type { Exercise, ExerciseKind, Template } from '../model/types';
+import type { Exercise, Template } from '../model/types';
 import { ErrorMessage, useGuard } from './ErrorMessage';
+import { KIND_LABEL, NewExerciseForm } from './NewExerciseForm';
 
 interface Props {
   templates: Template[];
@@ -10,13 +11,6 @@ interface Props {
   onChange: () => Promise<void>;
   onBack: () => void;
 }
-
-const KIND_LABEL: Record<ExerciseKind, string> = {
-  weight: 'Gewicht',
-  bodyweight: 'Körpergewicht',
-  run: 'Lauf',
-};
-const KINDS: ExerciseKind[] = ['weight', 'bodyweight', 'run'];
 
 export function Templates({ templates, exercises, onChange, onBack }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -93,8 +87,6 @@ interface EditorProps {
 function TemplateEditor({ template, exercises, onChange, onBack }: EditorProps) {
   const [name, setName] = useState(template.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [exName, setExName] = useState('');
-  const [exKind, setExKind] = useState<ExerciseKind>('weight');
 
   const inTemplate = template.exerciseIds
     .map((id) => exercises.find((e) => e.id === id))
@@ -117,17 +109,10 @@ function TemplateEditor({ template, exercises, onChange, onBack }: EditorProps) 
     await update({ name: trimmed });
   }
 
-  async function createExercise(e: Event) {
-    e.preventDefault();
-    const trimmed = exName.trim();
-    if (!trimmed) return;
-    await guard(async () => {
-      const ex: Exercise = { id: crypto.randomUUID(), name: trimmed, kind: exKind };
-      await saveExercise(ex);
-      await saveTemplate({ ...template, exerciseIds: [...template.exerciseIds, ex.id] });
-      await onChange();
-      setExName('');
-    });
+  async function createExercise(ex: Exercise) {
+    await saveExercise(ex);
+    await saveTemplate({ ...template, exerciseIds: [...template.exerciseIds, ex.id] });
+    await onChange();
   }
 
   function remove() {
@@ -196,29 +181,7 @@ function TemplateEditor({ template, exercises, onChange, onBack }: EditorProps) 
       )}
 
       <h2>Neue Übung</h2>
-      <form class="panel" onSubmit={createExercise}>
-        <label for="exercise-name">Name der neuen Übung</label>
-        <input
-          id="exercise-name"
-          type="text"
-          value={exName}
-          onInput={(e) => setExName((e.currentTarget as HTMLInputElement).value)}
-        />
-        <div class="kinds" role="group" aria-label="Art der Übung">
-          {KINDS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              class={exKind === k ? 'choice selected' : 'choice'}
-              aria-pressed={exKind === k}
-              onClick={() => setExKind(k)}
-            >
-              {KIND_LABEL[k]}
-            </button>
-          ))}
-        </div>
-        <button type="submit">Übung anlegen</button>
-      </form>
+      <NewExerciseForm onCreate={createExercise} />
 
       <h2>Vorlage löschen</h2>
       {confirmDelete ? (

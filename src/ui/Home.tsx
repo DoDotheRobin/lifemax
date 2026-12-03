@@ -4,12 +4,44 @@ interface Props {
   templates: Template[];
   exercises: Exercise[];
   onEditTemplates: () => void;
-  /** Task 4 passes this to start a workout from a template. Without it the cards are plain display. */
+  /** Starts a workout from a template. Without it the cards are plain display. */
   onStart?: (template: Template) => void;
+  /** Starts an empty workout. */
+  onStartFree?: () => void;
+  /** When a workout is open, "Training fortsetzen" replaces the start options. */
+  hasOpenWorkout?: boolean;
+  onContinue?: () => void;
 }
 
-export function Home({ templates, exercises, onEditTemplates, onStart }: Props) {
+export function Home({
+  templates,
+  exercises,
+  onEditTemplates,
+  onStart,
+  onStartFree,
+  hasOpenWorkout = false,
+  onContinue,
+}: Props) {
   const nameOf = (id: string) => exercises.find((e) => e.id === id)?.name ?? '';
+
+  if (hasOpenWorkout && onContinue) {
+    return (
+      <section>
+        <h1>Start</h1>
+        <div class="actions">
+          <button type="button" class="big" onClick={onContinue}>
+            Training fortsetzen
+          </button>
+        </div>
+        <div class="actions">
+          <button type="button" onClick={onEditTemplates}>
+            Vorlagen bearbeiten
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section>
       <h1>Start</h1>
@@ -37,6 +69,13 @@ export function Home({ templates, exercises, onEditTemplates, onStart }: Props) 
           );
         })}
       </ul>
+      {onStartFree && (
+        <div class="actions">
+          <button type="button" class="big" onClick={onStartFree}>
+            Frei starten
+          </button>
+        </div>
+      )}
       <div class="actions">
         <button type="button" onClick={onEditTemplates}>
           Vorlagen bearbeiten

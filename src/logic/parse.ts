@@ -5,9 +5,13 @@ export function parseNumber(input: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Number with decimal comma, e.g. 62.5 -> "62,5". */
+export function formatDecimal(n: number): string {
+  return String(Math.round(n * 1000) / 1000).replace('.', ',');
+}
+
 export function formatKg(kg: number): string {
-  const text = String(Math.round(kg * 1000) / 1000).replace('.', ',');
-  return `${text} kg`;
+  return `${formatDecimal(kg)} kg`;
 }
 
 export function parseDuration(input: string): number | null {
