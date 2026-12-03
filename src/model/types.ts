@@ -1,0 +1,15 @@
+export type ExerciseKind = 'weight' | 'bodyweight' | 'run';
+export interface Exercise { id: string; name: string; kind: ExerciseKind; }
+export interface Template { id: string; name: string; exerciseIds: string[]; }
+export interface SetEntry { reps: number; weightKg: number | null; } // null bei bodyweight
+export interface ExerciseLog { exerciseId: string; sets: SetEntry[]; }
+export interface RunLog { exerciseId: string; distanceKm: number; durationSec: number; }
+export interface Workout {
+  id: string;
+  startedAt: string;
+  finishedAt: string | null; // ISO
+  templateId: string | null;
+  exercises: ExerciseLog[];
+  runs: RunLog[];
+}
+export interface Meta { lastBackupAt: string | null; }

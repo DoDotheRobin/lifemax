@@ -1,0 +1,70 @@
+:root {
+  --bg: #ffffff;
+  --fg: #000000;
+  --surface: #f2f2f2;
+  --border: #000000;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --fg: #ffffff;
+    --surface: #1a1a1a;
+    --border: #ffffff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 20px;
+}
+
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1 { font-size: 1.8rem; margin: 0.5em 1rem; }
+h2 { font-size: 1.4rem; margin: 0.5em 1rem; }
+
+button,
+a.button,
+select,
+input {
+  min-height: 56px;
+  min-width: 56px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem 0.75rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+input[type='number'],
+input[type='text'],
+input[inputmode='decimal'],
+input.number {
+  font-size: 32px;
+  font-weight: 600;
+  text-align: center;
+}
+
+:focus-visible {
+  outline: 4px solid var(--fg);
+  outline-offset: 2px;
+}
