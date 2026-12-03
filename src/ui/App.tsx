@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { listExercises, listTemplates } from '../model/db';
 import { seedIfEmpty } from '../model/seed';
 import type { Exercise, Template } from '../model/types';
+import { ErrorMessage, LOAD_ERROR } from './ErrorMessage';
 import { Home } from './Home';
 import { Templates } from './Templates';
 
@@ -18,6 +19,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('start');
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [loadError, setLoadError] = useState(false);
 
   const reload = useCallback(async () => {
     const [t, e] = await Promise.all([listTemplates(), listExercises()]);
@@ -28,11 +30,15 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      await seedIfEmpty();
-      const [t, e] = await Promise.all([listTemplates(), listExercises()]);
-      if (cancelled) return;
-      setTemplates(t);
-      setExercises(e);
+      try {
+        await seedIfEmpty();
+        const [t, e] = await Promise.all([listTemplates(), listExercises()]);
+        if (cancelled) return;
+        setTemplates(t);
+        setExercises(e);
+      } catch {
+        if (!cancelled) setLoadError(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -43,7 +49,9 @@ export function App() {
   const activeTab: Screen = screen === 'templates' ? 'start' : screen;
 
   let content;
-  if (templates === null) {
+  if (loadError) {
+    content = <ErrorMessage message={LOAD_ERROR} />;
+  } else if (templates === null) {
     content = <p class="note">Lädt…</p>;
   } else if (screen === 'start') {
     content = (

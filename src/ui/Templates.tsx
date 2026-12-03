@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { deleteTemplate, saveExercise, saveTemplate } from '../model/db';
 import type { Exercise, ExerciseKind, Template } from '../model/types';
+import { ErrorMessage, useGuard } from './ErrorMessage';
 
 interface Props {
   templates: Template[];
@@ -23,15 +24,19 @@ export function Templates({ templates, exercises, onChange, onBack }: Props) {
 
   const selected = templates.find((t) => t.id === selectedId) ?? null;
 
+  const { error, guard } = useGuard();
+
   async function createTemplate(e: Event) {
     e.preventDefault();
     const name = newName.trim();
     if (!name) return;
-    const t: Template = { id: crypto.randomUUID(), name, exerciseIds: [] };
-    await saveTemplate(t);
-    await onChange();
-    setNewName('');
-    setSelectedId(t.id);
+    await guard(async () => {
+      const t: Template = { id: crypto.randomUUID(), name, exerciseIds: [] };
+      await saveTemplate(t);
+      await onChange();
+      setNewName('');
+      setSelectedId(t.id);
+    });
   }
 
   if (selected) {
@@ -67,6 +72,7 @@ export function Templates({ templates, exercises, onChange, onBack }: Props) {
           onInput={(e) => setNewName((e.currentTarget as HTMLInputElement).value)}
         />
         <button type="submit">Vorlage anlegen</button>
+        <ErrorMessage message={error} />
       </form>
       <div class="actions">
         <button type="button" onClick={onBack}>
@@ -95,9 +101,13 @@ function TemplateEditor({ template, exercises, onChange, onBack }: EditorProps) 
     .filter((e): e is Exercise => e !== undefined);
   const available = exercises.filter((e) => !template.exerciseIds.includes(e.id));
 
-  async function update(patch: Partial<Template>) {
-    await saveTemplate({ ...template, ...patch });
-    await onChange();
+  const { error, guard } = useGuard();
+
+  function update(patch: Partial<Template>) {
+    return guard(async () => {
+      await saveTemplate({ ...template, ...patch });
+      await onChange();
+    });
   }
 
   async function rename(e: Event) {
@@ -111,22 +121,27 @@ function TemplateEditor({ template, exercises, onChange, onBack }: EditorProps) 
     e.preventDefault();
     const trimmed = exName.trim();
     if (!trimmed) return;
-    const ex: Exercise = { id: crypto.randomUUID(), name: trimmed, kind: exKind };
-    await saveExercise(ex);
-    await saveTemplate({ ...template, exerciseIds: [...template.exerciseIds, ex.id] });
-    await onChange();
-    setExName('');
+    await guard(async () => {
+      const ex: Exercise = { id: crypto.randomUUID(), name: trimmed, kind: exKind };
+      await saveExercise(ex);
+      await saveTemplate({ ...template, exerciseIds: [...template.exerciseIds, ex.id] });
+      await onChange();
+      setExName('');
+    });
   }
 
-  async function remove() {
-    await deleteTemplate(template.id);
-    await onChange();
-    onBack();
+  function remove() {
+    return guard(async () => {
+      await deleteTemplate(template.id);
+      await onChange();
+      onBack();
+    });
   }
 
   return (
     <section>
       <h1>{template.name}</h1>
+      <ErrorMessage message={error} />
 
       <form class="panel" onSubmit={rename}>
         <label for="template-name">Name der Vorlage</label>

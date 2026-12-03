@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as db from '../../src/model/db';
 import { App } from '../../src/ui/App';
 import {
   closeDb,
@@ -141,6 +142,27 @@ describe('templates and exercises', () => {
     await screen.findByText('Oberkörper');
     expect(screen.queryByText('Lauf')).toBeNull();
     expect(await listTemplates()).toHaveLength(2);
+  });
+
+  it('shows a neutral message when saving fails', async () => {
+    render(<App />);
+    await screen.findByText('Oberkörper');
+    click('Vorlagen bearbeiten');
+    const spy = vi.spyOn(db, 'saveTemplate').mockRejectedValue(new Error('blocked'));
+    typeInto('Name der neuen Vorlage', 'Neu');
+    click('Vorlage anlegen');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Speichern hat nicht geklappt. Bitte nochmals versuchen.');
+    spy.mockRestore();
+    expect(await listTemplates()).toHaveLength(3);
+  });
+
+  it('shows a neutral message when loading fails', async () => {
+    const spy = vi.spyOn(db, 'listTemplates').mockRejectedValue(new Error('blocked'));
+    render(<App />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Daten konnten nicht geladen werden.');
+    spy.mockRestore();
   });
 
   it('has bottom navigation with four text buttons and marks the active one', async () => {

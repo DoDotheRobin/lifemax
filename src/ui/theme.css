@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #ffffff;
   --fg: #000000;
   --surface: #f2f2f2;
@@ -25,7 +25,7 @@ html {
 
 body {
   margin: 0;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--bg);
   color: var(--fg);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -71,7 +71,7 @@ input.number {
 
 /* Layout */
 main {
-  padding-bottom: 96px; /* room for the bottom navigation */
+  padding-bottom: calc(96px + env(safe-area-inset-bottom)); /* room for the bottom navigation */
 }
 
 section {
@@ -176,9 +176,14 @@ ul.rows {
 
 .nav-btn {
   min-height: 64px;
-  padding: 0.25rem;
-  font-size: 0.85rem;
+  min-width: 0;
+  padding: 0.25rem 0;
+  font-size: 1rem; /* 20px */
   font-weight: 400;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
 }
 
 /* Active tab without colour: bold, thick border, underline */
@@ -186,4 +191,12 @@ ul.rows {
   font-weight: 700;
   border-width: 5px;
   text-decoration: underline;
+}
+
+.error-note {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 3px solid var(--border);
+  border-radius: 8px;
+  font-weight: 700;
 }
