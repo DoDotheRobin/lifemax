@@ -81,15 +81,30 @@ interface Props {
   /** Reloads exercises after a new one was created. */
   onExercisesChange: () => Promise<void>;
   onBackToStart: () => void;
+  /** Starts an empty workout (same path as on Home); the screen is then remounted. */
+  onStartFree: () => void;
 }
 
-export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: Props) {
+interface Summary {
+  lines: string[];
+  /** Nothing was kept: no set and no run. */
+  empty: boolean;
+}
+
+export function unticked(w: Workout): number {
+  return w.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done !== true).length, 0);
+}
+
+export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onStartFree }: Props) {
   const [workout, setWorkout] = useState<Workout | null | undefined>(undefined);
   const [history, setHistory] = useState<Workout[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [summary, setSummary] = useState<string[] | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const current = useRef<Workout | null>(null);
+  /** Set while the finish save runs; changes are ignored so nothing reopens the workout. */
+  const finishing = useRef(false);
   const { error, guard } = useGuard();
 
   useEffect(() => {
@@ -111,27 +126,29 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
   }, []);
 
   /** Every change is saved immediately. */
-  function update(next: Workout) {
+  /** Applies a change to the open workout and saves it immediately. Ignored while finishing. */
+  function update(fn: (w: Workout) => Workout) {
+    const w = current.current;
+    if (finishing.current || !w) return;
+    const next = fn(w);
     current.current = next;
     setWorkout(next);
     void guard(() => saveWorkout(next));
   }
 
   function changeSets(exIndex: number, fn: (sets: SetEntry[]) => SetEntry[]) {
-    const w = current.current!;
-    update({
+    update((w) => ({
       ...w,
       exercises: w.exercises.map((e, i) => (i === exIndex ? { ...e, sets: fn(e.sets) } : e)),
-    });
+    }));
   }
 
   function changeRun(runIndex: number, run: RunLog) {
-    const w = current.current!;
-    update({ ...w, runs: w.runs.map((r, i) => (i === runIndex ? run : r)) });
+    update((w) => ({ ...w, runs: w.runs.map((r, i) => (i === runIndex ? run : r)) }));
   }
 
   function addExercise(ex: Exercise) {
-    update(withExercise(current.current!, ex, history));
+    update((w) => withExercise(w, ex, history));
     setPicking(false);
   }
 
@@ -141,21 +158,35 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
     addExercise(ex);
   }
 
-  function startFree() {
-    return guard(async () => {
-      const w = newWorkout(null, exercises, history);
-      await saveWorkout(w);
-      current.current = w;
-      setWorkout(w);
-    });
+  /** "Training beenden": asks first when sets are not ticked (R13b). */
+  function requestFinish() {
+    const w = current.current;
+    if (!w || finishing.current) return;
+    if (unticked(w) > 0) setConfirming(true);
+    else void finish(false);
   }
 
-  function finish() {
+  function finish(markAllDone: boolean) {
+    const w = current.current;
+    if (!w || finishing.current) return Promise.resolve();
+    finishing.current = true;
+    const source: Workout = markAllDone
+      ? { ...w, exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, done: true })) })) }
+      : w;
+    const done = finishedCopy(source);
     return guard(async () => {
-      const done = finishedCopy(current.current!);
-      await saveWorkout(done);
+      try {
+        await saveWorkout(done);
+      } catch (err) {
+        finishing.current = false;
+        throw err;
+      }
       current.current = null;
-      setSummary(increases(done, history, exercises));
+      setConfirming(false);
+      setSummary({
+        lines: increases(done, history, exercises),
+        empty: done.exercises.length === 0 && done.runs.length === 0,
+      });
     });
   }
 
@@ -165,12 +196,12 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
   if (summary) {
     return (
       <section>
-        <h1>Training gespeichert</h1>
-        {summary.length > 0 && (
+        <h1>{summary.empty ? 'Training beendet, keine Sätze gespeichert' : 'Training gespeichert'}</h1>
+        {summary.lines.length > 0 && (
           <>
             <h2>Gesteigert</h2>
             <ul class="rows summary">
-              {summary.map((line) => (
+              {summary.lines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
@@ -192,7 +223,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
         <p class="note">Kein offenes Training.</p>
         <ErrorMessage message={error} />
         <div class="actions">
-          <button type="button" class="big" onClick={startFree}>
+          <button type="button" class="big" onClick={onStartFree}>
             Frei starten
           </button>
         </div>
@@ -227,6 +258,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
               {log.sets.map((set, setIndex) => (
                 <SetRow
                   key={setIndex}
+                  idPrefix={`${headingId}-s${setIndex + 1}`}
                   index={setIndex}
                   set={set}
                   bodyweight={bodyweight}
@@ -297,11 +329,48 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart }: P
         </div>
       )}
 
+      {confirming ? (
+        <FinishCheck
+          count={unticked(workout)}
+          onAllDone={() => finish(true)}
+          onOnlyTicked={() => finish(false)}
+          onContinue={() => setConfirming(false)}
+        />
+      ) : (
+        <div class="actions">
+          <button type="button" class="big" onClick={requestFinish}>
+            Training beenden
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface FinishCheckProps {
+  count: number;
+  onAllDone: () => void;
+  onOnlyTicked: () => void;
+  onContinue: () => void;
+}
+
+/** Neutral step before finishing when sets are not ticked (R13b). */
+function FinishCheck({ count, onAllDone, onOnlyTicked, onContinue }: FinishCheckProps) {
+  const text = count === 1 ? '1 Satz ist nicht abgehakt.' : `${count} Sätze sind nicht abgehakt.`;
+  return (
+    <div class="panel" role="group" aria-label="Training beenden">
+      <p class="finish-check">{text}</p>
       <div class="actions">
-        <button type="button" class="big" onClick={finish}>
-          Training beenden
+        <button type="button" class="big primary" onClick={onAllDone}>
+          Alle als erledigt speichern
+        </button>
+        <button type="button" class="big" onClick={onOnlyTicked}>
+          Nur abgehakte speichern
+        </button>
+        <button type="button" class="big" onClick={onContinue}>
+          Weiter trainieren
         </button>
       </div>
-    </section>
+    </div>
   );
 }

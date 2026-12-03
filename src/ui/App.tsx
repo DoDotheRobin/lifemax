@@ -22,6 +22,7 @@ export function App() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [hasOpenWorkout, setHasOpenWorkout] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [workoutKey, setWorkoutKey] = useState(0);
   const starting = useRef(false);
   const { error, guard } = useGuard();
 
@@ -63,9 +64,12 @@ export function App() {
     if (starting.current) return; // ignore a double tap
     starting.current = true;
     await guard(async () => {
-      const w = newWorkout(template, exercises, await listWorkouts());
-      await saveWorkout(w);
+      // Never two open workouts: an open one is continued instead.
+      if ((await getOpenWorkout()) === null) {
+        await saveWorkout(newWorkout(template, exercises, await listWorkouts()));
+      }
       setHasOpenWorkout(true);
+      setWorkoutKey((k) => k + 1); // remount the workout screen so it loads the open workout
       setScreen('training');
     });
     starting.current = false;
@@ -105,7 +109,16 @@ export function App() {
     );
   } else if (screen === 'training') {
     content = (
-      <WorkoutScreen exercises={exercises} onExercisesChange={reload} onBackToStart={() => go('start')} />
+      <>
+        <ErrorMessage message={error} />
+        <WorkoutScreen
+          key={workoutKey}
+          exercises={exercises}
+          onExercisesChange={reload}
+          onBackToStart={() => go('start')}
+          onStartFree={() => start(null)}
+        />
+      </>
     );
   } else {
     // Placeholders; Task 5 replaces these.

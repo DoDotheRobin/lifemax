@@ -9,6 +9,8 @@ interface Props {
   onCommit: (n: number) => void;
   /** Neutral hint shown while the typed text is invalid. */
   hint: string;
+  /** Text that is still being typed (e.g. "25:"): not saved, but no hint either. */
+  incomplete?: (text: string) => boolean;
   id?: string;
   ariaLabel?: string;
   inputMode?: 'decimal' | 'numeric' | 'text';
@@ -18,7 +20,16 @@ interface Props {
  * Text field for a number that keeps what is being typed (e.g. "62,") while saving each valid value.
  * Invalid text is not saved; a neutral hint is shown instead.
  */
-export function DraftField({ value, parse, onCommit, hint, id, ariaLabel, inputMode = 'decimal' }: Props) {
+export function DraftField({
+  value,
+  parse,
+  onCommit,
+  hint,
+  incomplete,
+  id,
+  ariaLabel,
+  inputMode = 'decimal',
+}: Props) {
   const [draft, setDraft] = useState<string | null>(null);
 
   // Value changed from outside (e.g. a − / + button): show the new value.
@@ -26,7 +37,8 @@ export function DraftField({ value, parse, onCommit, hint, id, ariaLabel, inputM
     if (draft !== null && parse(draft) !== parse(value)) setDraft(null);
   }, [value]);
 
-  const invalid = draft !== null && draft.trim() !== '' && parse(draft) === null;
+  const invalid =
+    draft !== null && draft.trim() !== '' && parse(draft) === null && !(incomplete?.(draft) ?? false);
   const hintId = id ? `${id}-hint` : undefined;
 
   return (

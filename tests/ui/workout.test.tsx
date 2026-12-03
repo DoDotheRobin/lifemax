@@ -207,6 +207,7 @@ describe('workout logging (brief)', () => {
     fireEvent.click(shoulder.getByRole('button', { name: 'Satz 1 erledigt' }));
 
     click('Training beenden');
+    click('Nur abgehakte speichern');
     await screen.findByText('Bankdrücken: 60 → 62,5 kg');
     expect(screen.getByText('Klimmzüge: 8 → 10 Wdh')).toBeTruthy();
     expect(screen.queryByText(/Schulterdrücken/)).toBeNull();
@@ -239,6 +240,7 @@ describe('workout logging (rulings R13/R14 and details)', () => {
     });
 
     click('Training beenden');
+    click('Nur abgehakte speichern');
     await screen.findByText('Training gespeichert');
     const [w] = await listWorkouts();
     expect(w.finishedAt).not.toBeNull();
@@ -397,6 +399,7 @@ describe('workout logging (rulings R13/R14 and details)', () => {
     await startTemplate('Push');
     fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Satz 1 erledigt' }));
     click('Training beenden');
+    click('Nur abgehakte speichern');
     await screen.findByText('Training gespeichert');
     expect(screen.queryByText(/→/)).toBeNull();
     click('Zurück zum Start');
@@ -422,5 +425,168 @@ describe('workout logging (rulings R13/R14 and details)', () => {
       expect(name.trim().length).toBeGreaterThan(1);
     }
     expect(document.body.textContent).not.toContain('ß');
+  });
+});
+
+describe('fix round 1 (R13b and review)', () => {
+  it('unticked sets: neutral step; "Weiter trainieren" keeps the workout open', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Satz 1 erledigt' }));
+    click('Training beenden');
+    // 3 exercises × 3 sets, one ticked
+    expect(screen.getByText('8 Sätze sind nicht abgehakt.')).toBeTruthy();
+    const step = within(screen.getByRole('group', { name: 'Training beenden' }));
+    const names = step.getAllByRole('button').map((b) => b.textContent);
+    expect(names).toEqual(['Alle als erledigt speichern', 'Nur abgehakte speichern', 'Weiter trainieren']);
+    expect(document.body.textContent).not.toContain('ß');
+
+    click('Weiter trainieren');
+    expect(screen.queryByText(/nicht abgehakt/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Training beenden' })).toBeTruthy();
+    expect((await getOpenWorkout())!.finishedAt).toBeNull();
+  });
+
+  it('"Alle als erledigt speichern" keeps every set', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    click('Training beenden');
+    click('Alle als erledigt speichern');
+    await screen.findByText('Training gespeichert');
+    const [w] = await listWorkouts();
+    expect(w.finishedAt).not.toBeNull();
+    expect(w.exercises.map((e) => e.sets.length)).toEqual([3, 3, 3]);
+    expect(w.exercises.every((e) => e.sets.every((s) => s.done === true))).toBe(true);
+  });
+
+  it('singular text for one unticked set; all ticked finishes directly', async () => {
+    await seedBasics();
+    await saveTemplate({ id: 't4', name: 'Solo', exerciseIds: ['e1'] });
+    await startTemplate('Solo');
+    const bank = exerciseBox('Bankdrücken');
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 1 erledigt' }));
+    fireEvent.click(bank.getByRole('button', { name: 'Satz 2 erledigt' }));
+    click('Training beenden');
+    expect(screen.getByText('1 Satz ist nicht abgehakt.')).toBeTruthy();
+    click('Weiter trainieren');
+    fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Satz 3 erledigt' }));
+    click('Training beenden');
+    expect(screen.queryByText(/nicht abgehakt/)).toBeNull();
+    await screen.findByText('Training gespeichert');
+    expect((await listWorkouts())[0].exercises[0].sets).toHaveLength(3);
+  });
+
+  it('"Nur abgehakte speichern" with nothing ticked says nothing was saved', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    click('Training beenden');
+    expect(screen.getByText('9 Sätze sind nicht abgehakt.')).toBeTruthy();
+    click('Nur abgehakte speichern');
+    await screen.findByText('Training beendet, keine Sätze gespeichert');
+    expect(screen.queryByText('Training gespeichert')).toBeNull();
+    const [w] = await listWorkouts();
+    expect(w.finishedAt).not.toBeNull();
+    expect(w.exercises).toEqual([]);
+  });
+
+  it('a run-only workout without distance finishes with the "nothing saved" text', async () => {
+    await seedBasics();
+    await startTemplate('Laufen');
+    click('Training beenden'); // no sets: no step
+    await screen.findByText('Training beendet, keine Sätze gespeichert');
+  });
+
+  it('a tap during the finish save neither reopens the workout nor fails', async () => {
+    await seedBasics();
+    await saveTemplate({ id: 't4', name: 'Solo', exerciseIds: ['e1'] });
+    await startTemplate('Solo');
+    for (const n of [1, 2, 3]) {
+      fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: `Satz ${n} erledigt` }));
+    }
+    await waitFor(async () => expect((await openSets())[0].every((s) => s.done)).toBe(true));
+
+    const real = db.saveWorkout;
+    let release = () => {};
+    const saved: Workout[] = [];
+    const spy = vi.spyOn(db, 'saveWorkout').mockImplementation(async (w) => {
+      saved.push(w);
+      if (w.finishedAt !== null) await new Promise<void>((r) => (release = r));
+      return real(w);
+    });
+    click('Training beenden');
+    fireEvent.click(exerciseBox('Bankdrücken').getByRole('button', { name: 'Gewicht plus 2,5 kg, Satz 1' }));
+    click('Training beenden');
+    release();
+    await screen.findByText('Training gespeichert');
+    spy.mockRestore();
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0].finishedAt).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await getOpenWorkout()).toBeNull();
+    expect((await listWorkouts())[0].exercises[0].sets[0].weightKg).toBe(20);
+  });
+
+  it('starting while a workout is already open continues it instead of creating a second', async () => {
+    await seedBasics();
+    render(<App />);
+    const push = await screen.findByRole('button', { name: /^Push/ });
+    // another tab/session opened a workout after Home was shown
+    await saveWorkout({
+      id: 'open',
+      startedAt: '2026-01-08T10:00:00.000Z',
+      finishedAt: null,
+      templateId: null,
+      exercises: [{ exerciseId: 'e3', sets: sets(1, 5, 30) }],
+      runs: [],
+    });
+    fireEvent.click(push);
+    await screen.findByRole('article', { name: 'Schulterdrücken' });
+    expect(screen.queryByRole('article', { name: 'Bankdrücken' })).toBeNull();
+    const all = await listWorkouts();
+    expect(all).toHaveLength(1);
+    expect(all[0].id).toBe('open');
+  });
+
+  it('"Frei starten" on the Training tab updates Start to "Training fortsetzen"', async () => {
+    await seedBasics();
+    render(<App />);
+    await screen.findByRole('button', { name: /^Push/ });
+    const nav = within(screen.getByRole('navigation'));
+    fireEvent.click(nav.getByRole('button', { name: 'Training' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Frei starten' }));
+    await screen.findByRole('button', { name: 'Training beenden' });
+    fireEvent.click(nav.getByRole('button', { name: 'Start' }));
+    await screen.findByRole('button', { name: 'Training fortsetzen' });
+    expect(await listWorkouts()).toHaveLength(1);
+  });
+
+  it('time "25:" while typing shows no hint and is not saved', async () => {
+    await seedBasics();
+    await startTemplate('Laufen');
+    const run = exerciseBox('Lauf 5 km');
+    const time = run.getByLabelText('Zeit (mm:ss)') as HTMLInputElement;
+    fireEvent.input(time, { target: { value: '25:' } });
+    expect(run.queryByText('Bitte Zeit eingeben, z.B. 25:00')).toBeNull();
+    expect(time.getAttribute('aria-invalid')).toBe('false');
+    expect(time.value).toBe('25:');
+    fireEvent.input(time, { target: { value: '25:3' } });
+    await waitFor(async () => expect((await getOpenWorkout())!.runs[0].durationSec).toBe(1503));
+  });
+
+  it('set field hints are linked with aria-describedby', async () => {
+    await seedBasics();
+    await startTemplate('Push');
+    const bank = exerciseBox('Bankdrücken');
+    const input = bank.getByLabelText('Gewicht in kg, Satz 2');
+    fireEvent.input(input, { target: { value: 'abc' } });
+    const hintId = input.getAttribute('aria-describedby');
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId!)!.textContent).toBe('Bitte eine Zahl eingeben, z.B. 62,5');
+    const reps = bank.getByLabelText('Wiederholungen, Satz 2');
+    fireEvent.input(reps, { target: { value: 'x' } });
+    expect(document.getElementById(reps.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'Bitte eine ganze Zahl eingeben',
+    );
   });
 });

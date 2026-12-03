@@ -12,6 +12,8 @@ interface Props {
 // Empty field means "not entered yet" (stored as 0, R14).
 const parseDistance = (t: string) => (t.trim() === '' ? 0 : parseNumber(t));
 const parseTime = (t: string) => (t.trim() === '' ? 0 : parseDuration(t));
+/** "25:" or "1:02:" while typing: wait for the next digits. */
+const timeIncomplete = (t: string) => /^\d+(:\d+)?:$/.test(t.trim());
 
 /** Distance and time of a run; pace appears as soon as both are entered. */
 export function RunEntry({ run, idPrefix, onChange }: Props) {
@@ -36,6 +38,7 @@ export function RunEntry({ run, idPrefix, onChange }: Props) {
           parse={parseTime}
           onCommit={(durationSec) => onChange({ ...run, durationSec })}
           hint="Bitte Zeit eingeben, z.B. 25:00"
+          incomplete={timeIncomplete}
           inputMode="text"
         />
       </div>

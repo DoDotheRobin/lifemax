@@ -237,17 +237,24 @@ ol.sets {
   font-weight: 700;
 }
 
+.stepper-group {
+  display: grid;
+  gap: 0.125rem;
+}
+
+/* The unit sits above the row so the input keeps its width on narrow phones:
+   at 320px the input column is about 100px, enough for "102,5" at 32px. */
 .stepper {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 64px 2.5em;
+  grid-template-columns: 64px minmax(56px, 1fr) 64px;
   align-items: center;
   gap: 0.5rem;
 }
 
 .stepper input {
   width: 100%;
-  min-width: 0;
-  padding: 0.25rem;
+  min-width: 56px;
+  padding: 0.25rem 0.125rem;
 }
 
 .step-btn {
@@ -285,6 +292,17 @@ ol.sets {
   color: var(--bg);
   font-weight: 700;
   border-width: 4px;
+}
+
+.primary {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.finish-check {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
 }
 
 .run {
