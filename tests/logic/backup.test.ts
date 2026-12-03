@@ -57,7 +57,7 @@ describe('backup', () => {
     }
   });
 
-  it('parseBackup rejects wrong version or missing fields; old data stays unchanged', async () => {
+  it('parseBackup rejects wrong version or missing fields', async () => {
     await seed();
     const good = JSON.parse(await exportData());
     const variants: unknown[] = [
@@ -75,9 +75,6 @@ describe('backup', () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.message).toBe('Dieses Backup ist unvollständig oder beschädigt. Es wurde nichts geändert.');
     }
-    // Import flow: replaceAll only when ok, so nothing was touched.
-    expect(await listExercises()).toHaveLength(2);
-    expect(await listWorkouts()).toHaveLength(1);
   });
 
   it('replaceAll with parsed data restores a backup', async () => {

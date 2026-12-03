@@ -1,4 +1,4 @@
-﻿import 'fake-indexeddb/auto';
+import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +29,9 @@ function weightWorkout(id: string, daysAgo: number, kg: number): Workout {
   };
 }
 
+const originalCreate = URL.createObjectURL;
+const originalRevoke = URL.revokeObjectURL;
+
 beforeEach(async () => {
   await closeDb();
   globalThis.indexedDB = new IDBFactory();
@@ -36,6 +39,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  URL.createObjectURL = originalCreate;
+  URL.revokeObjectURL = originalRevoke;
   vi.restoreAllMocks();
   delete (navigator as unknown as Record<string, unknown>).share;
   delete (navigator as unknown as Record<string, unknown>).canShare;
@@ -183,7 +188,8 @@ describe('backup screen', () => {
 
   it('falls back to a download without the share API', async () => {
     const create = vi.fn().mockReturnValue('blob:x');
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     await openBackup();
     nav('Daten sichern');
@@ -191,6 +197,55 @@ describe('backup screen', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
     expect((await getMeta()).lastBackupAt).not.toBeNull();
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'), { timeout: 3000 });
+  });
+
+  it('after a failed share (not cancelled) offers a retry button that shares again', async () => {
+    await setMeta({ lastBackupAt: '2026-01-01T00:00:00.000Z' });
+    const denied = Object.assign(new Error('needs gesture'), { name: 'NotAllowedError' });
+    const share = vi.fn().mockRejectedValueOnce(denied).mockResolvedValueOnce(undefined);
+    Object.assign(navigator, { share, canShare: () => true });
+    await openBackup();
+    nav('Daten sichern');
+    const retry = await screen.findByRole('button', { name: 'Backup-Datei teilen' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(async () => expect((await getMeta()).lastBackupAt).toBe('2026-01-01T00:00:00.000Z'));
+    const firstFile = share.mock.calls[0][0].files[0] as File;
+    fireEvent.click(retry);
+    // share is called synchronously in the click handler
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(share.mock.calls[1][0].files[0]).toBe(firstFile);
+    await screen.findByText('Backup gespeichert');
+    expect(screen.queryByRole('button', { name: 'Backup-Datei teilen' })).toBeNull();
+    expect((await getMeta()).lastBackupAt).not.toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('uses the download fallback when the retry share fails again', async () => {
+    const denied = Object.assign(new Error('needs gesture'), { name: 'NotAllowedError' });
+    const share = vi.fn().mockRejectedValue(denied);
+    Object.assign(navigator, { share, canShare: () => true });
+    Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:y'), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await openBackup();
+    nav('Daten sichern');
+    fireEvent.click(await screen.findByRole('button', { name: 'Backup-Datei teilen' }));
+    await screen.findByText('Backup gespeichert');
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect((await getMeta()).lastBackupAt).not.toBeNull();
+  });
+
+  it('keeps the retry button when the retry is cancelled', async () => {
+    const denied = Object.assign(new Error('x'), { name: 'NotAllowedError' });
+    const abort = Object.assign(new Error('x'), { name: 'AbortError' });
+    const share = vi.fn().mockRejectedValueOnce(denied).mockRejectedValueOnce(abort);
+    Object.assign(navigator, { share, canShare: () => true });
+    await openBackup();
+    nav('Daten sichern');
+    fireEvent.click(await screen.findByRole('button', { name: 'Backup-Datei teilen' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Backup-Datei teilen' })).toBeTruthy();
+    expect((await getMeta()).lastBackupAt).toBeNull();
   });
 
   async function backupJson() {
@@ -230,6 +285,16 @@ describe('backup screen', () => {
     await openBackup();
     pick(await backupJson());
     fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('button', { name: 'Ersetzen' })).toBeNull();
+    expect((await listExercises()).map((e) => e.name)).toEqual(['Alt']);
+  });
+
+  it('rejects valid JSON with damaged content and keeps old data', async () => {
+    await saveExercise({ id: 'old', name: 'Alt', kind: 'weight' });
+    await openBackup();
+    pick(JSON.stringify({ version: 1, exercises: [{ id: 1 }], templates: [], workouts: [], meta: { lastBackupAt: null } }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Dieses Backup ist unvollständig oder beschädigt. Es wurde nichts geändert.');
     expect(screen.queryByRole('button', { name: 'Ersetzen' })).toBeNull();
     expect((await listExercises()).map((e) => e.name)).toEqual(['Alt']);
   });
