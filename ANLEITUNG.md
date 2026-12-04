@@ -7,7 +7,7 @@ Lifemaxxxxing ist eine App für dein iPhone. Damit trägst du deine Trainings ei
 ## 2. App auf dem iPhone installieren
 
 1. Öffne auf dem iPhone **Safari** (nicht Chrome).
-2. Gib diese Adresse ein: https://DEIN-NAME.github.io/lifemax/
+2. Gib diese Adresse ein: https://dodotherobin.github.io/lifemax/
 3. Tippe auf **•••** (drei Punkte, falls nötig) und dann auf **Teilen** (das Quadrat mit dem Pfeil nach oben).
 4. Scrolle im Menü nach unten.
 5. Tippe auf **Zum Home-Bildschirm**.
