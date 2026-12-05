@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Exercise, ExerciseKind } from '../model/types';
 import { ErrorMessage, useGuard } from './ErrorMessage';
+import { StartStepper } from './StartStepper';
 
 export const KIND_LABEL: Record<ExerciseKind, string> = {
   weight: 'Gewicht',
@@ -18,6 +19,9 @@ interface Props {
 export function NewExerciseForm({ onCreate }: Props) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<ExerciseKind>('weight');
+  const [sets, setSets] = useState(3);
+  const [reps, setReps] = useState(10);
+  const [weightKg, setWeightKg] = useState(20);
   const { error, guard } = useGuard();
 
   async function submit(e: Event) {
@@ -25,7 +29,18 @@ export function NewExerciseForm({ onCreate }: Props) {
     const trimmed = name.trim();
     if (!trimmed) return;
     await guard(async () => {
-      await onCreate({ id: crypto.randomUUID(), name: trimmed, kind });
+      const exercise: Exercise = {
+        id: crypto.randomUUID(),
+        name: trimmed,
+        kind,
+      };
+      if (kind !== 'run')
+        exercise.start = {
+          sets,
+          reps,
+          weightKg: kind === 'weight' ? weightKg : null,
+        };
+      await onCreate(exercise);
       setName('');
     });
   }
@@ -52,6 +67,45 @@ export function NewExerciseForm({ onCreate }: Props) {
           </button>
         ))}
       </div>
+      {kind !== 'run' && (
+        <div class="start-values" role="group" aria-label="Startwerte">
+          <StartStepper
+            id="start-sets"
+            unit="Sätze"
+            value={sets}
+            min={1}
+            step={1}
+            integer
+            stepLabel="1"
+            hint="Bitte eine ganze Zahl ab 1 eingeben"
+            onChange={setSets}
+          />
+          <StartStepper
+            id="start-reps"
+            unit="Wdh"
+            value={reps}
+            min={0}
+            step={1}
+            integer
+            stepLabel="1"
+            hint="Bitte eine ganze Zahl eingeben"
+            onChange={setReps}
+          />
+          {kind === 'weight' && (
+            <StartStepper
+              id="start-kg"
+              unit="kg"
+              value={weightKg}
+              min={0}
+              step={2.5}
+              integer={false}
+              stepLabel="2,5"
+              hint="Bitte eine Zahl eingeben, z.B. 62,5"
+              onChange={setWeightKg}
+            />
+          )}
+        </div>
+      )}
       <button type="submit">Übung anlegen</button>
       <ErrorMessage message={error} />
     </form>

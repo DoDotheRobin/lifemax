@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as db from '../../src/model/db';
 import { App } from '../../src/ui/App';
+import { hasNewBest, increases } from '../../src/ui/Workout';
 import {
   closeDb,
   getOpenWorkout,
@@ -608,5 +609,43 @@ describe('fix round 1 (R13b and review)', () => {
     expect(document.getElementById(reps.getAttribute('aria-describedby')!)!.textContent).toBe(
       'Bitte eine ganze Zahl eingeben',
     );
+  });
+});
+
+describe('start values and comparison (task 2)', () => {
+  it('prefills a workout from start values when there is no history', async () => {
+    await saveExercise({
+      id: 's1',
+      name: 'Kniebeuge',
+      kind: 'weight',
+      start: { sets: 4, reps: 8, weightKg: 40 },
+    });
+    await saveTemplate({ id: 'ts', name: 'Beine', exerciseIds: ['s1'] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Beine/ }));
+    const art = within(await screen.findByRole('article', { name: 'Kniebeuge' }));
+    expect(art.getAllByLabelText(/^Wiederholungen, Satz/)).toHaveLength(4);
+    expect((art.getByLabelText('Wiederholungen, Satz 4') as HTMLInputElement).value).toBe('8');
+    expect((art.getByLabelText('Gewicht in kg, Satz 4') as HTMLInputElement).value).toBe('40');
+  });
+
+  const bench = [{ id: 'e1', name: 'Bankdrücken', kind: 'weight' as const }];
+  const log = (reps: number, kg: number) => ({
+    exerciseId: 'e1',
+    sets: sets(3, reps, kg),
+  });
+
+  it('increases reports more reps at the same top weight; hasNewBest agrees', () => {
+    const before = finished('h1', '2026-01-01T10:00:00.000Z', [log(6, 60)]);
+    const now = finished('h2', '2026-01-08T10:00:00.000Z', [log(8, 60)]);
+    expect(increases(now, [before], bench)).toEqual(['Bankdrücken: 60 kg, 6 → 8 Wdh']);
+    expect(hasNewBest(now, [before])).toBe(true);
+  });
+
+  it('equal result gives no line and no new best', () => {
+    const before = finished('h1', '2026-01-01T10:00:00.000Z', [log(8, 60)]);
+    const now = finished('h2', '2026-01-08T10:00:00.000Z', [log(8, 60)]);
+    expect(increases(now, [before], bench)).toEqual([]);
+    expect(hasNewBest(now, [before])).toBe(false);
   });
 });

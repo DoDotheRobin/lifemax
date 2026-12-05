@@ -187,3 +187,67 @@ describe('templates and exercises', () => {
     expect(nav.getByRole('button', { name: 'Start' }).textContent).toBe('Start');
   });
 });
+
+describe('start values in the new exercise form', () => {
+  async function openForm() {
+    render(<App />);
+    await screen.findByText('Oberkörper');
+    click('Vorlagen bearbeiten');
+    typeInto('Name der neuen Vorlage', 'Zuhause');
+    click('Vorlage anlegen');
+    await screen.findByLabelText('Name der Vorlage');
+  }
+  const val = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+  it('weight shows Sätze, Wdh, kg with defaults and saves them', async () => {
+    await openForm();
+    expect(val('Sätze')).toBe('3');
+    expect(val('Wdh')).toBe('10');
+    expect(val('kg')).toBe('20');
+    click('Sätze plus 1');
+    click('Wdh minus 1');
+    click('kg plus 2,5');
+    typeInto('Name der neuen Übung', 'Rudern');
+    click('Übung anlegen');
+    await waitFor(async () => {
+      const ex = (await listExercises()).find((e) => e.name === 'Rudern')!;
+      expect(ex.start).toEqual({ sets: 4, reps: 9, weightKg: 22.5 });
+    });
+  });
+
+  it('bodyweight has no kg and saves weightKg null', async () => {
+    await openForm();
+    click('Körpergewicht');
+    expect(screen.getByLabelText('Sätze')).toBeTruthy();
+    expect(screen.getByLabelText('Wdh')).toBeTruthy();
+    expect(screen.queryByLabelText('kg')).toBeNull();
+    typeInto('Name der neuen Übung', 'Dips');
+    click('Übung anlegen');
+    await waitFor(async () => {
+      const ex = (await listExercises()).find((e) => e.name === 'Dips')!;
+      expect(ex.start).toEqual({ sets: 3, reps: 10, weightKg: null });
+    });
+  });
+
+  it('run has no start values', async () => {
+    await openForm();
+    click('Lauf');
+    expect(screen.queryByLabelText('Sätze')).toBeNull();
+    typeInto('Name der neuen Übung', 'Joggen');
+    click('Übung anlegen');
+    await waitFor(async () => {
+      const ex = (await listExercises()).find((e) => e.name === 'Joggen')!;
+      expect(ex.start).toBeUndefined();
+    });
+  });
+
+  it('lower bounds: Sätze 1, Wdh 0, kg 0', async () => {
+    await openForm();
+    for (let i = 0; i < 4; i++) click('Sätze minus 1');
+    expect(val('Sätze')).toBe('1');
+    for (let i = 0; i < 12; i++) click('Wdh minus 1');
+    expect(val('Wdh')).toBe('0');
+    for (let i = 0; i < 10; i++) click('kg minus 2,5');
+    expect(val('kg')).toBe('0');
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatDecimal, formatKg } from '../logic/parse';
-import { lastSetsFor, prefillSets } from '../logic/progress';
+import { isStronger, lastSetsFor, prefillSets } from '../logic/progress';
 import { getOpenWorkout, listWorkouts, saveExercise, saveWorkout } from '../model/db';
 import type { Exercise, ExerciseLog, RunLog, SetEntry, Template, Workout } from '../model/types';
 import { ErrorMessage, LOAD_ERROR, useGuard } from './ErrorMessage';
@@ -11,9 +11,15 @@ import { SetRow } from './SetRow';
 /** Adds one exercise to a workout: prefilled sets, or a run placeholder (R14). */
 function withExercise(w: Workout, ex: Exercise, history: Workout[]): Workout {
   if (ex.kind === 'run') {
-    return { ...w, runs: [...w.runs, { exerciseId: ex.id, distanceKm: 0, durationSec: 0 }] };
+    return {
+      ...w,
+      runs: [...w.runs, { exerciseId: ex.id, distanceKm: 0, durationSec: 0 }],
+    };
   }
-  const log: ExerciseLog = { exerciseId: ex.id, sets: prefillSets(ex.kind, lastSetsFor(ex.id, history)) };
+  const log: ExerciseLog = {
+    exerciseId: ex.id,
+    sets: prefillSets(ex.kind, lastSetsFor(ex.id, history), ex.start),
+  };
   return { ...w, exercises: [...w.exercises, log] };
 }
 
@@ -54,6 +60,13 @@ export function increases(done: Workout, history: Workout[], exercises: Exercise
       const before = top(prev);
       const now = top(log.sets);
       if (now > before) lines.push(`${ex.name}: ${formatDecimal(before)} → ${formatDecimal(now)} kg`);
+      else if (now === before) {
+        const repsAtTop = (sets: SetEntry[]) =>
+          Math.max(...sets.filter((x) => (x.weightKg ?? 0) === now).map((x) => x.reps));
+        const r0 = repsAtTop(prev);
+        const r1 = repsAtTop(log.sets);
+        if (r1 > r0) lines.push(`${ex.name}: ${formatDecimal(now)} kg, ${r0} → ${r1} Wdh`);
+      }
     } else {
       const top = (s: SetEntry[]) => Math.max(...s.map((x) => x.reps));
       const before = top(prev);
@@ -62,6 +75,11 @@ export function increases(done: Workout, history: Workout[], exercises: Exercise
     }
   }
   return lines;
+}
+
+/** True when any exercise is stronger than the last time (or has no earlier entry). */
+export function hasNewBest(done: Workout, history: Workout[]): boolean {
+  return done.exercises.some((log) => isStronger(log.sets, lastSetsFor(log.exerciseId, history) ?? []));
 }
 
 /** Keeps only sets marked "erledigt" and runs with distance and time (R13, R14). */
@@ -145,7 +163,10 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
   }
 
   function changeRun(runIndex: number, run: RunLog) {
-    update((w) => ({ ...w, runs: w.runs.map((r, i) => (i === runIndex ? run : r)) }));
+    update((w) => ({
+      ...w,
+      runs: w.runs.map((r, i) => (i === runIndex ? run : r)),
+    }));
   }
 
   function addExercise(ex: Exercise) {
@@ -172,7 +193,13 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
     if (!w || finishing.current) return Promise.resolve();
     finishing.current = true;
     const source: Workout = markAllDone
-      ? { ...w, exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, done: true })) })) }
+      ? {
+          ...w,
+          exercises: w.exercises.map((e) => ({
+            ...e,
+            sets: e.sets.map((s) => ({ ...s, done: true })),
+          })),
+        }
       : w;
     const done = finishedCopy(source);
     return guard(async () => {
@@ -244,9 +271,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
       <div class="sticky-alert">
         <ErrorMessage message={error} />
       </div>
-      {workout.exercises.length === 0 && workout.runs.length === 0 && (
-        <p class="note">Noch keine Übungen.</p>
-      )}
+      {workout.exercises.length === 0 && workout.runs.length === 0 && <p class="note">Noch keine Übungen.</p>}
 
       {workout.exercises.map((log, exIndex) => {
         const headingId = `ex-${log.exerciseId}`;
@@ -276,7 +301,11 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
                   const base =
                     sets.length > 0
                       ? sets[sets.length - 1]
-                      : prefillSets(bodyweight ? 'bodyweight' : 'weight', null)[0];
+                      : prefillSets(
+                          bodyweight ? 'bodyweight' : 'weight',
+                          null,
+                          exercises.find((e) => e.id === log.exerciseId)?.start,
+                        )[0];
                   return [...sets, { reps: base.reps, weightKg: base.weightKg }];
                 })
               }
