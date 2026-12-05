@@ -77,9 +77,12 @@ export function increases(done: Workout, history: Workout[], exercises: Exercise
   return lines;
 }
 
-/** True when any exercise is stronger than the last time (or has no earlier entry). */
+/** True when any exercise is stronger than the last time (exercises without an earlier entry are skipped). */
 export function hasNewBest(done: Workout, history: Workout[]): boolean {
-  return done.exercises.some((log) => isStronger(log.sets, lastSetsFor(log.exerciseId, history) ?? []));
+  return done.exercises.some((log) => {
+    const prev = lastSetsFor(log.exerciseId, history);
+    return prev !== null && isStronger(log.sets, prev);
+  });
 }
 
 /** Keeps only sets marked "erledigt" and runs with distance and time (R13, R14). */

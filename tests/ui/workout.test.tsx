@@ -648,4 +648,9 @@ describe('start values and comparison (task 2)', () => {
     expect(increases(now, [before], bench)).toEqual([]);
     expect(hasNewBest(now, [before])).toBe(false);
   });
+
+  it('first-ever workout is not a new best', () => {
+    const now = finished('h2', '2026-01-08T10:00:00.000Z', [log(8, 60)]);
+    expect(hasNewBest(now, [])).toBe(false);
+  });
 });
