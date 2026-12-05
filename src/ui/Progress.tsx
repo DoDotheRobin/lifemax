@@ -6,6 +6,7 @@ import { listExercises, listWorkouts } from '../model/db';
 import type { Exercise, Workout } from '../model/types';
 import { ErrorMessage, LOAD_ERROR } from './ErrorMessage';
 import { LineChart } from './LineChart';
+import { Laurel, Murmelius } from './Murmelius';
 
 function hasData(e: Exercise, workouts: Workout[]): boolean {
   return e.kind === 'run' ? runSeries(e.id, workouts).length > 0 : strengthSeries(e.id, workouts).length > 0;
@@ -44,7 +45,10 @@ export function Progress() {
     <section>
       <h1>Fortschritt</h1>
       {withData.length === 0 ? (
-        <p class="note">Hier erscheint dein Verlauf, sobald du ein Training beendet hast.</p>
+        <>
+          <Murmelius pose="warten" />
+          <p class="note">Hier erscheint dein Verlauf, sobald du ein Training beendet hast.</p>
+        </>
       ) : (
         <ul class="cards">
           {withData.map((e) => (
@@ -110,7 +114,14 @@ function Detail({
     <section>
       {back}
       <h1>{name}</h1>
-      {hint && <p class="stat">{hint}</p>}
+      {hint && (
+        <>
+          <Murmelius pose={hint === 'Neuer Bestwert' ? 'stark' : 'denken'} />
+          <p class="stat">
+            {hint === 'Neuer Bestwert' && <Laurel />} {hint}
+          </p>
+        </>
+      )}
       <p class="stat">Bestwert: {describe(best)}</p>
       <p class="stat">Letzter Wert: {describe(latest)}</p>
       {isBody ? (
@@ -128,6 +139,9 @@ function Detail({
           <LineChart title={`${name} Wiederholungen beim schwersten Gewicht`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Bestwert" />
           <h2>Gesamt gestemmt</h2>
           <LineChart title={`${name} Gesamt gestemmt`} values={points.map((p) => p.totalKg)} format={formatKg} better="high" bestWord="Bestwert" />
+          {latest.totalKg >= 1000 && (
+            <p class="stat">{`${formatDecimal(Math.round(latest.totalKg / 100) / 10)} Tonnen gestemmt!`}</p>
+          )}
         </>
       )}
     </section>

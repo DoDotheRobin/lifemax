@@ -1,4 +1,6 @@
+import { sayingOfDay } from '../logic/sayings';
 import type { Exercise, Template } from '../model/types';
+import { Murmelius } from './Murmelius';
 
 interface Props {
   templates: Template[];
@@ -42,6 +44,7 @@ export function Home({
     return (
       <section>
         <h1>Start</h1>
+        <Murmelius pose="normal" say={sayingOfDay(new Date())} />
         <div class="actions">
           <button type="button" class="big" onClick={onContinue}>
             Training fortsetzen
@@ -60,6 +63,7 @@ export function Home({
   return (
     <section>
       <h1>Start</h1>
+      <Murmelius pose="normal" say={sayingOfDay(new Date())} />
       {templates.length === 0 && <p class="note">Noch keine Vorlagen.</p>}
       <ul class="cards">
         {templates.map((t) => {

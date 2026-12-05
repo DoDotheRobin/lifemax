@@ -6,6 +6,7 @@ import type { Exercise, ExerciseLog, RunLog, SetEntry, Template, Workout } from 
 import { ErrorMessage, LOAD_ERROR, useGuard } from './ErrorMessage';
 import { KIND_LABEL, NewExerciseForm } from './NewExerciseForm';
 import { RunEntry } from './RunEntry';
+import { Murmelius } from './Murmelius';
 import { SetRow } from './SetRow';
 
 /** Adds one exercise to a workout: prefilled sets, or a run placeholder (R14). */
@@ -110,6 +111,8 @@ interface Summary {
   lines: string[];
   /** Nothing was kept: no set and no run. */
   empty: boolean;
+  /** At least one exercise beat its previous finished entry. */
+  best: boolean;
 }
 
 export function unticked(w: Workout): number {
@@ -217,6 +220,7 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
       setSummary({
         lines: increases(done, history, exercises),
         empty: done.exercises.length === 0 && done.runs.length === 0,
+        best: hasNewBest(done, history),
       });
     });
   }
@@ -228,6 +232,9 @@ export function WorkoutScreen({ exercises, onExercisesChange, onBackToStart, onS
     return (
       <section>
         <h1>{summary.empty ? 'Training beendet, keine Sätze gespeichert' : 'Training gespeichert'}</h1>
+        <div class="finish">
+          <Murmelius pose={summary.best ? 'stark' : 'jubeln'} />
+        </div>
         {summary.lines.length > 0 && (
           <>
             <h2>Gesteigert</h2>
