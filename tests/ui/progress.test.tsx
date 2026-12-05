@@ -64,10 +64,10 @@ describe('progress', () => {
     await screen.findByText('Start', { selector: 'h1' });
     nav('Fortschritt');
     fireEvent.click(await screen.findByRole('button', { name: 'Bankdrücken' }));
-    expect(await screen.findByText('Bestwert: 62,5 kg')).toBeTruthy();
-    expect(screen.getByText('Letzter Wert: 60 kg')).toBeTruthy();
-    const chart = screen.getByRole('img');
-    expect(chart.getAttribute('aria-label')).toBe('Verlauf Bankdrücken, 3 Trainings, Bestwert 62,5 kg');
+    expect(await screen.findByText('Bestwert: 62,5 kg × 8')).toBeTruthy();
+    expect(screen.getByText('Letzter Wert: 60 kg × 8')).toBeTruthy();
+    const chart = screen.getAllByRole('img')[0];
+    expect(chart.getAttribute('aria-label')).toBe('Verlauf Bankdrücken Gewicht, 3 Trainings, Bestwert 62,5 kg');
     // visible labels in the chart for best and last value
     const texts = Array.from(chart.querySelectorAll('text')).map((t) => t.textContent);
     expect(texts).toEqual(['62,5 kg', '60 kg']);
@@ -86,6 +86,49 @@ describe('progress', () => {
     nav('Fortschritt');
     fireEvent.click(await screen.findByRole('button', { name: 'Bankdrücken' }));
     expect(await screen.findByText(/^Seit \d+ Wochen gleich$/)).toBeTruthy();
+  });
+
+  function setsWorkout(id: string, daysAgo: number, sets: [number, number][]): Workout {
+    return {
+      id,
+      startedAt: iso(daysAgo),
+      finishedAt: iso(daysAgo),
+      templateId: null,
+      exercises: [{ exerciseId: 'e1', sets: sets.map(([reps, weightKg]) => ({ reps, weightKg })) }],
+      runs: [],
+    };
+  }
+
+  it('shows weight, reps at top weight and total charts with hint', async () => {
+    await saveExercise({ id: 'e1', name: 'Bankdrücken', kind: 'weight' });
+    await saveWorkout(setsWorkout('a', 14, [[6, 60], [6, 60], [6, 60]]));
+    await saveWorkout(setsWorkout('b', 7, [[6, 60], [6, 60], [6, 60]]));
+    await saveWorkout(setsWorkout('c', 1, [[8, 60], [8, 60], [8, 60]]));
+    render(<App />);
+    await screen.findByText('Start', { selector: 'h1' });
+    nav('Fortschritt');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bankdrücken' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Gewicht' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Wiederholungen beim schwersten Gewicht' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Gesamt gestemmt' })).toBeTruthy();
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    expect(screen.getByText('Neuer Bestwert')).toBeTruthy();
+    expect(screen.getByText('Bestwert: 60 kg × 8')).toBeTruthy();
+    const total = screen.getAllByRole('img')[2];
+    expect(total.getAttribute('aria-label')).toBe('Verlauf Bankdrücken Gesamt gestemmt, 3 Trainings, Bestwert 1440 kg');
+  });
+
+  it('shows three charts and no hint for a single weight workout', async () => {
+    await saveExercise({ id: 'e1', name: 'Bankdrücken', kind: 'weight' });
+    await saveWorkout(setsWorkout('a', 1, [[8, 60], [7, 60]]));
+    render(<App />);
+    await screen.findByText('Start', { selector: 'h1' });
+    nav('Fortschritt');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bankdrücken' }));
+    await screen.findByRole('heading', { level: 2, name: 'Gewicht' });
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    expect(screen.queryByText(/Neuer Bestwert|Seit d+ Wochen/)).toBeNull();
+    expect(screen.getAllByRole('img')[2].getAttribute('aria-label')).toContain('Bestwert 900 kg');
   });
 
   it('shows run detail with best time, last time, pace and no hint', async () => {
@@ -130,7 +173,13 @@ describe('progress', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Klimmzüge' }));
     expect(await screen.findByText('Bestwert: 8 Wdh')).toBeTruthy();
     expect(screen.getByText('Letzter Wert: 8 Wdh')).toBeTruthy();
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Verlauf Klimmzüge, 1 Training, Bestwert 8 Wdh');
+    expect(screen.getAllByRole('img')[0].getAttribute('aria-label')).toBe(
+      'Verlauf Klimmzüge Wiederholungen, 1 Training, Bestwert 8 Wdh',
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Wiederholungen' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Wiederholungen insgesamt' })).toBeTruthy();
+    expect(screen.getAllByRole('img')).toHaveLength(2);
+    expect(screen.queryByText(/Neuer Bestwert|Seit d+ Wochen/)).toBeNull();
   });
 
   it('lists only exercises with finished data and shows a neutral empty state', async () => {

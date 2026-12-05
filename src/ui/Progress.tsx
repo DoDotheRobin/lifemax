@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { formatDecimal, formatDuration, formatKg, pacePerKm } from '../logic/parse';
-import { runSeries, stagnationHint, weightSeries } from '../logic/progress';
+import { runSeries, stagnationHint, strengthSeries } from '../logic/progress';
+import type { StrengthPoint } from '../logic/progress';
 import { listExercises, listWorkouts } from '../model/db';
 import type { Exercise, Workout } from '../model/types';
 import { ErrorMessage, LOAD_ERROR } from './ErrorMessage';
 import { LineChart } from './LineChart';
 
 function hasData(e: Exercise, workouts: Workout[]): boolean {
-  return e.kind === 'run' ? runSeries(e.id, workouts).length > 0 : weightSeries(e.id, workouts).length > 0;
+  return e.kind === 'run' ? runSeries(e.id, workouts).length > 0 : strengthSeries(e.id, workouts).length > 0;
 }
 
 export function Progress() {
@@ -92,18 +93,43 @@ function Detail({
     );
   }
 
-  const series = weightSeries(exercise.id, workouts);
-  const values = series.map((p) => p.value);
-  const format = exercise.kind === 'bodyweight' ? (n: number) => `${formatDecimal(n)} Wdh` : formatKg;
-  const hint = stagnationHint(series, new Date());
+  const points = strengthSeries(exercise.id, workouts);
+  const isBody = exercise.kind === 'bodyweight';
+  const wdh = (n: number) => `${formatDecimal(n)} Wdh`;
+  const hint = stagnationHint(
+    points.map((p) => ({ date: p.date, value: p.score })),
+    new Date(),
+  );
+  let best = points[0];
+  for (const p of points) if (p.score >= best.score) best = p;
+  const latest = points[points.length - 1];
+  const describe = (p: StrengthPoint) =>
+    p.topKg === null ? wdh(p.repsAtTop) : `${formatKg(p.topKg)} × ${formatDecimal(p.repsAtTop)}`;
+  const name = exercise.name;
   return (
     <section>
       {back}
-      <h1>{exercise.name}</h1>
+      <h1>{name}</h1>
       {hint && <p class="stat">{hint}</p>}
-      <p class="stat">Bestwert: {format(Math.max(...values))}</p>
-      <p class="stat">Letzter Wert: {format(values[values.length - 1])}</p>
-      <LineChart title={exercise.name} values={values} format={format} better="high" bestWord="Bestwert" />
+      <p class="stat">Bestwert: {describe(best)}</p>
+      <p class="stat">Letzter Wert: {describe(latest)}</p>
+      {isBody ? (
+        <>
+          <h2>Wiederholungen</h2>
+          <LineChart title={`${name} Wiederholungen`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Bestwert" />
+          <h2>Wiederholungen insgesamt</h2>
+          <LineChart title={`${name} Wiederholungen insgesamt`} values={points.map((p) => p.totalReps)} format={wdh} better="high" bestWord="Bestwert" />
+        </>
+      ) : (
+        <>
+          <h2>Gewicht</h2>
+          <LineChart title={`${name} Gewicht`} values={points.map((p) => p.topKg ?? 0)} format={formatKg} better="high" bestWord="Bestwert" />
+          <h2>Wiederholungen beim schwersten Gewicht</h2>
+          <LineChart title={`${name} Wiederholungen beim schwersten Gewicht`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Bestwert" />
+          <h2>Gesamt gestemmt</h2>
+          <LineChart title={`${name} Gesamt gestemmt`} values={points.map((p) => p.totalKg)} format={formatKg} better="high" bestWord="Bestwert" />
+        </>
+      )}
     </section>
   );
 }
