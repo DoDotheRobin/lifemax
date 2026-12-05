@@ -406,6 +406,11 @@ ol.sets {
   font-weight: 700;
 }
 
+/* The laurel inherits currentColor; on gold it needs the dark accent text colour in both modes. */
+.best .laurel {
+  color: var(--on-accent);
+}
+
 /* Murmelius */
 .murmelius {
   display: flex;

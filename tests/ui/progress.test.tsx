@@ -127,7 +127,7 @@ describe('progress', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Bankdrücken' }));
     await screen.findByRole('heading', { level: 2, name: 'Gewicht' });
     expect(screen.getAllByRole('img')).toHaveLength(3);
-    expect(screen.queryByText(/Neuer Bestwert|Seit d+ Wochen/)).toBeNull();
+    expect(screen.queryByText(/Neuer Bestwert|Seit \d+ Wochen/)).toBeNull();
     expect(screen.getAllByRole('img')[2].getAttribute('aria-label')).toContain('Höchstwert 900 kg');
   });
 
@@ -179,7 +179,7 @@ describe('progress', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Wiederholungen' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Wiederholungen insgesamt' })).toBeTruthy();
     expect(screen.getAllByRole('img')).toHaveLength(2);
-    expect(screen.queryByText(/Neuer Bestwert|Seit d+ Wochen/)).toBeNull();
+    expect(screen.queryByText(/Neuer Bestwert|Seit \d+ Wochen/)).toBeNull();
   });
 
   it('lists only exercises with finished data and shows a neutral empty state', async () => {
