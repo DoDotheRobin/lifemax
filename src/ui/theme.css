@@ -149,10 +149,38 @@ ul.rows {
   text-align: left;
 }
 
+/* A form inside the workout panel: no second frame, so the steppers keep their width at 320px. */
+.panel .panel {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.panel .stepper input {
+  text-align: center;
+}
+
+.start-values {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.start-values-title {
+  margin: 0;
+  font-weight: 700;
+}
+
 .kinds {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.5rem;
+}
+
+/* "Körpergewicht" does not fit next to two other buttons at 320px: stack them. */
+@media (max-width: 399px) {
+  .kinds {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Selected state without colour: thick border, bold, underline */
@@ -175,7 +203,7 @@ ul.rows {
   bottom: 0;
   display: grid;
   /* Start, Training, Fortschritt, Backup: wider columns for the longer unbreakable parts,
-     so even the bold active label stays clear of the 7px frame at 320px. */
+     so even the bold active label stays clear of the 8px frame at 320px. */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.4fr);
   gap: 4px;
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
@@ -196,7 +224,7 @@ ul.rows {
 }
 
 /* Active tab without colour: bold, thick inset frame, underline.
-   The frame is a shadow so the 2px border and the text width stay the same. */
+   The frame is a shadow so the 3px border and the text width stay the same. */
 .nav-btn[aria-current='page'] {
   font-weight: 700;
   box-shadow: inset 0 0 0 5px var(--border);
@@ -204,8 +232,7 @@ ul.rows {
 }
 
 /* Large primary action (start, continue, finish) */
-.big,
-.big.primary {
+.big {
   background: var(--gold);
   color: var(--on-accent);
   border: 3px solid var(--border);
@@ -308,7 +335,8 @@ ol.sets {
   border-width: 4px;
 }
 
-.primary {
+.primary,
+.big.primary {
   background: var(--fg);
   color: var(--bg);
 }
@@ -399,6 +427,8 @@ ol.sets {
 }
 
 .murmelius-svg {
+  /* Face features: dark lines on the gold/terracotta face in both modes. */
+  color: var(--on-accent);
   width: 140px;
 }
 
@@ -413,7 +443,7 @@ ol.sets {
 
 .murmelius--jubeln,
 .murmelius--stark {
-  animation: hop 0.4s ease-out, cheer 0.5s ease-out;
+  animation: hopcheer 0.5s ease-out;
 }
 
 .bubble {
@@ -440,11 +470,11 @@ ol.sets {
   100% { transform: translateY(0); }
 }
 
-@keyframes cheer {
-  0% { transform: scale(1) rotate(0); }
-  40% { transform: scale(1.1) rotate(-4deg); }
-  70% { transform: scale(1.05) rotate(3deg); }
-  100% { transform: scale(1) rotate(0); }
+@keyframes hopcheer {
+  0% { transform: translateY(12px) scale(1) rotate(0); }
+  40% { transform: translateY(-8px) scale(1.1) rotate(-4deg); }
+  70% { transform: translateY(0) scale(1.05) rotate(3deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); }
 }
 
 @keyframes plop {

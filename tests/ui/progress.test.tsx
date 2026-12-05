@@ -115,7 +115,7 @@ describe('progress', () => {
     expect(screen.getByText('Neuer Bestwert')).toBeTruthy();
     expect(screen.getByText('Bestwert: 60 kg × 8')).toBeTruthy();
     const total = screen.getAllByRole('img')[2];
-    expect(total.getAttribute('aria-label')).toBe('Verlauf Bankdrücken Gesamt gestemmt, 3 Trainings, Bestwert 1440 kg');
+    expect(total.getAttribute('aria-label')).toBe('Verlauf Bankdrücken Gesamt gestemmt, 3 Trainings, Höchstwert 1440 kg');
   });
 
   it('shows three charts and no hint for a single weight workout', async () => {
@@ -128,7 +128,7 @@ describe('progress', () => {
     await screen.findByRole('heading', { level: 2, name: 'Gewicht' });
     expect(screen.getAllByRole('img')).toHaveLength(3);
     expect(screen.queryByText(/Neuer Bestwert|Seit d+ Wochen/)).toBeNull();
-    expect(screen.getAllByRole('img')[2].getAttribute('aria-label')).toContain('Bestwert 900 kg');
+    expect(screen.getAllByRole('img')[2].getAttribute('aria-label')).toContain('Höchstwert 900 kg');
   });
 
   it('shows run detail with best time, last time, pace and no hint', async () => {
@@ -393,3 +393,13 @@ describe('backup hint on Home', () => {
   });
 });
 
+
+describe('tonnen', () => {
+  it('uses the singular for exactly 1 and the plural otherwise', async () => {
+    const { tonnen } = await import('../../src/ui/Progress');
+    expect(tonnen(1000)).toBe('1 Tonne gestemmt!');
+    expect(tonnen(1049)).toBe('1 Tonne gestemmt!');
+    expect(tonnen(1050)).toBe('1,1 Tonnen gestemmt!');
+    expect(tonnen(1440)).toBe('1,4 Tonnen gestemmt!');
+  });
+});

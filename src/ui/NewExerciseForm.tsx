@@ -68,10 +68,14 @@ export function NewExerciseForm({ onCreate }: Props) {
         ))}
       </div>
       {kind !== 'run' && (
-        <div class="start-values" role="group" aria-label="Startwerte">
+        <div class="start-values" role="group" aria-labelledby="start-values-title">
+          <p class="start-values-title" id="start-values-title">
+            Startwerte
+          </p>
           <StartStepper
             id="start-sets"
             unit="Sätze"
+            accessibleName="Sätze"
             value={sets}
             min={1}
             step={1}
@@ -83,6 +87,7 @@ export function NewExerciseForm({ onCreate }: Props) {
           <StartStepper
             id="start-reps"
             unit="Wdh"
+            accessibleName="Wiederholungen"
             value={reps}
             min={0}
             step={1}
@@ -95,6 +100,9 @@ export function NewExerciseForm({ onCreate }: Props) {
             <StartStepper
               id="start-kg"
               unit="kg"
+              accessibleName="Gewicht in kg"
+              buttonName="Gewicht"
+              stepUnit=" kg"
               value={weightKg}
               min={0}
               step={2.5}

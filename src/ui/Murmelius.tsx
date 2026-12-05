@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 export type Pose = 'normal' | 'jubeln' | 'stark' | 'warten' | 'denken';
 
@@ -29,6 +29,8 @@ interface Props {
 
 export function Murmelius({ pose, say }: Props) {
   const [failed, setFailed] = useState(false);
+  // A missing image for one pose must not hide the images of later poses.
+  useEffect(() => setFailed(false), [pose]);
   return (
     <div class={`murmelius murmelius--${pose}`}>
       {failed ? (

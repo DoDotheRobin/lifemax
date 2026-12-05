@@ -122,28 +122,36 @@ function Detail({
           </p>
         </>
       )}
-      <p class="stat">Bestwert: {describe(best)}</p>
+      <p class="stat best">
+        <Laurel /> Bestwert: {describe(best)}
+      </p>
       <p class="stat">Letzter Wert: {describe(latest)}</p>
       {isBody ? (
         <>
           <h2>Wiederholungen</h2>
           <LineChart title={`${name} Wiederholungen`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Bestwert" />
           <h2>Wiederholungen insgesamt</h2>
-          <LineChart title={`${name} Wiederholungen insgesamt`} values={points.map((p) => p.totalReps)} format={wdh} better="high" bestWord="Bestwert" />
+          <LineChart title={`${name} Wiederholungen insgesamt`} values={points.map((p) => p.totalReps)} format={wdh} better="high" bestWord="Höchstwert" />
         </>
       ) : (
         <>
           <h2>Gewicht</h2>
           <LineChart title={`${name} Gewicht`} values={points.map((p) => p.topKg ?? 0)} format={formatKg} better="high" bestWord="Bestwert" />
           <h2>Wiederholungen beim schwersten Gewicht</h2>
-          <LineChart title={`${name} Wiederholungen beim schwersten Gewicht`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Bestwert" />
+          <LineChart title={`${name} Wiederholungen beim schwersten Gewicht`} values={points.map((p) => p.repsAtTop)} format={wdh} better="high" bestWord="Höchstwert" />
           <h2>Gesamt gestemmt</h2>
-          <LineChart title={`${name} Gesamt gestemmt`} values={points.map((p) => p.totalKg)} format={formatKg} better="high" bestWord="Bestwert" />
+          <LineChart title={`${name} Gesamt gestemmt`} values={points.map((p) => p.totalKg)} format={formatKg} better="high" bestWord="Höchstwert" />
           {latest.totalKg >= 1000 && (
-            <p class="stat">{`${formatDecimal(Math.round(latest.totalKg / 100) / 10)} Tonnen gestemmt!`}</p>
+            <p class="stat">{tonnen(latest.totalKg)}</p>
           )}
         </>
       )}
     </section>
   );
+}
+
+/** "1 Tonne" in the singular when the rounded value is exactly 1. */
+export function tonnen(totalKg: number): string {
+  const t = Math.round(totalKg / 100) / 10;
+  return t === 1 ? '1 Tonne gestemmt!' : `${formatDecimal(t)} Tonnen gestemmt!`;
 }

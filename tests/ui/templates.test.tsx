@@ -202,11 +202,11 @@ describe('start values in the new exercise form', () => {
   it('weight shows Sätze, Wdh, kg with defaults and saves them', async () => {
     await openForm();
     expect(val('Sätze')).toBe('3');
-    expect(val('Wdh')).toBe('10');
-    expect(val('kg')).toBe('20');
+    expect(val('Wiederholungen')).toBe('10');
+    expect(val('Gewicht in kg')).toBe('20');
     click('Sätze plus 1');
-    click('Wdh minus 1');
-    click('kg plus 2,5');
+    click('Wiederholungen minus 1');
+    click('Gewicht plus 2,5 kg');
     typeInto('Name der neuen Übung', 'Rudern');
     click('Übung anlegen');
     await waitFor(async () => {
@@ -219,8 +219,8 @@ describe('start values in the new exercise form', () => {
     await openForm();
     click('Körpergewicht');
     expect(screen.getByLabelText('Sätze')).toBeTruthy();
-    expect(screen.getByLabelText('Wdh')).toBeTruthy();
-    expect(screen.queryByLabelText('kg')).toBeNull();
+    expect(screen.getByLabelText('Wiederholungen')).toBeTruthy();
+    expect(screen.queryByLabelText('Gewicht in kg')).toBeNull();
     typeInto('Name der neuen Übung', 'Dips');
     click('Übung anlegen');
     await waitFor(async () => {
@@ -245,9 +245,9 @@ describe('start values in the new exercise form', () => {
     await openForm();
     for (let i = 0; i < 4; i++) click('Sätze minus 1');
     expect(val('Sätze')).toBe('1');
-    for (let i = 0; i < 12; i++) click('Wdh minus 1');
-    expect(val('Wdh')).toBe('0');
-    for (let i = 0; i < 10; i++) click('kg minus 2,5');
-    expect(val('kg')).toBe('0');
+    for (let i = 0; i < 12; i++) click('Wiederholungen minus 1');
+    expect(val('Wiederholungen')).toBe('0');
+    for (let i = 0; i < 10; i++) click('Gewicht minus 2,5 kg');
+    expect(val('Gewicht in kg')).toBe('0');
   });
 });

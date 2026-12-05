@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';import { describe, expect, it } from 'vitest';const css = readFileSync('src/ui/theme.css', 'utf8');
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync('src/ui/theme.css', 'utf8');
 function blockVars(block: string): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const m of block.matchAll(/--([a-z-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
@@ -51,4 +54,14 @@ describe('Arena colour contrast (WCAG >= 7)', () => {
       });
     }
   }
+});
+
+describe('Arena button styles', () => {
+  it('.big.primary is inverted, not part of the gold .big rule', () => {
+    expect(css).toMatch(/\.primary,\s*\.big\.primary\s*\{[^}]*background:\s*var\(--fg\)/);
+    expect(css).not.toMatch(/\.big,\s*\.big\.primary/);
+  });
+  it('placeholder mascot features use the on-accent colour', () => {
+    expect(css).toMatch(/\.murmelius-svg\s*\{[^}]*color:\s*var\(--on-accent\)/);
+  });
 });

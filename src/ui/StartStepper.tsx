@@ -3,8 +3,14 @@ import { DraftField } from './DraftField';
 
 interface Props {
   id: string;
-  /** Visible unit above the row, also the field's accessible name (e.g. "Sätze"). */
+  /** Short visible label above the row (e.g. "Wdh"). */
   unit: string;
+  /** Full German name for screen readers (e.g. "Wiederholungen"). */
+  accessibleName: string;
+  /** Name used in the button labels; defaults to accessibleName. */
+  buttonName?: string;
+  /** Unit appended to the step in the button labels, e.g. " kg". */
+  stepUnit?: string;
   value: number;
   min: number;
   step: number;
@@ -18,12 +24,13 @@ interface Props {
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Number field with large − / + buttons; same markup and classes as in SetRow. */
-export function StartStepper({ id, unit, value, min, step, integer, stepLabel, hint, onChange }: Props) {
+export function StartStepper({ id, unit, accessibleName, buttonName, stepUnit = '', value, min, step, integer, stepLabel, hint, onChange }: Props) {
   const parse = (text: string) => {
     const n = parseNumber(text);
     if (n === null || n < min) return null;
     return integer && !Number.isInteger(n) ? null : n;
   };
+  const bName = buttonName ?? accessibleName;
   return (
     <div class="stepper-group">
       <span class="unit" aria-hidden="true">
@@ -33,14 +40,14 @@ export function StartStepper({ id, unit, value, min, step, integer, stepLabel, h
         <button
           type="button"
           class="step-btn"
-          aria-label={`${unit} minus ${stepLabel}`}
+          aria-label={`${bName} minus ${stepLabel}${stepUnit}`}
           onClick={() => onChange(Math.max(min, round(value - step)))}
         >
           −
         </button>
         <DraftField
           id={id}
-          ariaLabel={unit}
+          ariaLabel={accessibleName}
           value={formatDecimal(value)}
           parse={parse}
           onCommit={(n) => onChange(round(n))}
@@ -50,7 +57,7 @@ export function StartStepper({ id, unit, value, min, step, integer, stepLabel, h
         <button
           type="button"
           class="step-btn"
-          aria-label={`${unit} plus ${stepLabel}`}
+          aria-label={`${bName} plus ${stepLabel}${stepUnit}`}
           onClick={() => onChange(round(value + step))}
         >
           +
