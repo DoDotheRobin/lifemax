@@ -1,17 +1,23 @@
 :root {
-  --bg: #ffffff;
-  --fg: #000000;
-  --surface: #f2f2f2;
-  --border: #000000;
+  --bg: #F6E7C8;
+  --fg: #1A1208;
+  --surface: #FBF3E2;
+  --border: #1A1208;
+  --card: #F4A261;
+  --gold: #FFD36E;
+  --on-accent: #1A1208;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --fg: #ffffff;
-    --surface: #1a1a1a;
-    --border: #ffffff;
+    --bg: #1A1208;
+    --fg: #F6E7C8;
+    --surface: #2A1E12;
+    --border: #F6E7C8;
+    --card: #F4A261;
+    --gold: #FFD36E;
+    --on-accent: #1A1208;
   }
 }
 
@@ -46,7 +52,7 @@ input {
   font: inherit;
   color: var(--fg);
   background: var(--surface);
-  border: 2px solid var(--border);
+  border: 3px solid var(--border);
   border-radius: 8px;
   padding: 0.25rem 0.75rem;
 }
@@ -106,10 +112,10 @@ ul.rows {
   min-height: 72px;
   padding: 0.75rem 1rem;
   text-align: left;
-  background: var(--surface);
-  color: var(--fg);
-  border: 2px solid var(--border);
-  border-radius: 8px;
+  background: var(--card);
+  color: var(--on-accent);
+  border: 3px solid var(--border);
+  border-radius: 14px;
 }
 
 .card-title {
@@ -118,6 +124,7 @@ ul.rows {
 }
 
 .card-sub {
+  color: var(--on-accent);
   font-weight: 400;
 }
 
@@ -133,8 +140,8 @@ ul.rows {
   gap: 0.5rem;
   margin: 1rem 0;
   padding: 0.75rem;
-  border: 2px solid var(--border);
-  border-radius: 8px;
+  border: 3px solid var(--border);
+  border-radius: 14px;
 }
 
 .panel input {
@@ -197,7 +204,11 @@ ul.rows {
 }
 
 /* Large primary action (start, continue, finish) */
-.big {
+.big,
+.big.primary {
+  background: var(--gold);
+  color: var(--on-accent);
+  border: 3px solid var(--border);
   width: 100%;
   min-height: 72px;
   font-size: 1.3rem;
@@ -208,8 +219,8 @@ ul.rows {
 .exercise {
   margin: 1rem 0;
   padding: 0.75rem;
-  border: 2px solid var(--border);
-  border-radius: 8px;
+  border: 3px solid var(--border);
+  border-radius: 14px;
 }
 
 .exercise > h2 {
@@ -355,5 +366,14 @@ ol.sets {
   padding: 0.5rem 0.75rem;
   border: 3px solid var(--border);
   border-radius: 8px;
+  font-weight: 700;
+}
+
+/* Best value highlight: gold surface plus border and bold text */
+.best {
+  background: var(--gold);
+  color: var(--on-accent);
+  border: 3px solid var(--border);
+  border-radius: 14px;
   font-weight: 700;
 }

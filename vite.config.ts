@@ -21,8 +21,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/lifemax/',
         scope: '/lifemax/',
-        background_color: '#000000',
-        theme_color: '#000000',
+        background_color: '#F6E7C8',
+        theme_color: '#F6E7C8',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
