@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lastSetsFor, prefillSets, weightSeries, runSeries, stagnationHint } from '../../src/logic/progress';
+import { lastSetsFor, prefillSets, weightSeries, runSeries, stagnationHint, strengthSeries, isStronger } from '../../src/logic/progress';
 import type { Workout } from '../../src/model/types';
 
 function w(id: string, startedAt: string, finished: boolean, exercises: Workout['exercises'], runs: Workout['runs'] = []): Workout {
@@ -127,5 +127,78 @@ describe('stagnationHint', () => {
     const series = [s('2026-01-01T10:00:00Z', 50), s('2026-01-08T10:00:00Z', 50), s('2026-01-15T10:00:00Z', 50)];
     const texts = [stagnationHint(series, today), 'Neuer Bestwert'];
     for (const t of texts) expect(t).not.toMatch(/\b(nur|leider|versagt)\b/i);
+  });
+});
+
+describe('prefillSets with start values', () => {
+  it('uses start values when there is no last', () => {
+    expect(prefillSets('weight', null, { sets: 4, reps: 8, weightKg: 40 })).toEqual(
+      Array.from({ length: 4 }, () => ({ reps: 8, weightKg: 40 })),
+    );
+  });
+  it('last wins over start', () => {
+    expect(prefillSets('weight', [{ reps: 5, weightKg: 50 }], { sets: 4, reps: 8, weightKg: 40 })).toEqual([
+      { reps: 5, weightKg: 50 },
+    ]);
+  });
+  it('bodyweight always has null weight', () => {
+    expect(prefillSets('bodyweight', null, { sets: 2, reps: 15, weightKg: 40 })).toEqual([
+      { reps: 15, weightKg: null },
+      { reps: 15, weightKg: null },
+    ]);
+  });
+});
+
+describe('strengthSeries', () => {
+  const ex = (sets: { reps: number; weightKg: number | null }[]) => [{ exerciseId: 'a', sets }];
+  it('computes top, reps at top, totals and score', () => {
+    const ws = [
+      w('1', '2026-01-01T10:00:00Z', true, ex([{ reps: 8, weightKg: 60 }, { reps: 6, weightKg: 60 }, { reps: 10, weightKg: 50 }])),
+    ];
+    expect(strengthSeries('a', ws)).toEqual([
+      { date: '2026-01-01T10:00:00Z', topKg: 60, repsAtTop: 8, totalKg: 1340, totalReps: 24, score: 60008 },
+    ]);
+  });
+  it('handles bodyweight', () => {
+    const ws = [w('1', '2026-01-01T10:00:00Z', true, ex([{ reps: 12, weightKg: null }, { reps: 10, weightKg: null }]))];
+    expect(strengthSeries('a', ws)[0]).toMatchObject({ topKg: null, repsAtTop: 12, totalReps: 22, totalKg: 0, score: 12 });
+  });
+  it('ignores unfinished workouts and sorts oldest first', () => {
+    const ws = [
+      w('2', '2026-01-08T10:00:00Z', true, ex([{ reps: 5, weightKg: 70 }])),
+      w('3', '2026-01-15T10:00:00Z', false, ex([{ reps: 5, weightKg: 99 }])),
+      w('1', '2026-01-01T10:00:00Z', true, ex([{ reps: 5, weightKg: 60 }])),
+    ];
+    expect(strengthSeries('a', ws).map((p) => p.topKg)).toEqual([60, 70]);
+  });
+  it('treats 0 kg normally without NaN', () => {
+    const ws = [w('1', '2026-01-01T10:00:00Z', true, ex([{ reps: 10, weightKg: 0 }]))];
+    const p = strengthSeries('a', ws)[0];
+    expect(p).toMatchObject({ topKg: 0, repsAtTop: 10, score: 10, totalKg: 0 });
+    expect(Object.values(p).every((v) => typeof v !== 'number' || Number.isFinite(v))).toBe(true);
+  });
+});
+
+describe('isStronger', () => {
+  const s = (reps: number, weightKg: number | null) => [{ reps, weightKg }];
+  it('applies the comparison rule', () => {
+    expect(isStronger(s(8, 60), s(6, 60))).toBe(true);
+    expect(isStronger(s(5, 62.5), s(8, 60))).toBe(true);
+    expect(isStronger(s(6, 60), s(8, 60))).toBe(false);
+    expect(isStronger(s(12, 57.5), s(6, 60))).toBe(false);
+    expect(isStronger(s(12, null), s(10, null))).toBe(true);
+  });
+});
+
+describe('stagnationHint with strength score', () => {
+  it('reports a new best when only reps rise at the same weight', () => {
+    const ex = (reps: number) => [{ exerciseId: 'a', sets: [{ reps, weightKg: 60 }] }];
+    const ws = [
+      w('1', '2026-01-01T10:00:00Z', true, ex(6)),
+      w('2', '2026-01-08T10:00:00Z', true, ex(6)),
+      w('3', '2026-01-15T10:00:00Z', true, ex(8)),
+    ];
+    const series = strengthSeries('a', ws).map((p) => ({ date: p.date, value: p.score }));
+    expect(stagnationHint(series, new Date('2026-01-16T10:00:00Z'))).toBe('Neuer Bestwert');
   });
 });

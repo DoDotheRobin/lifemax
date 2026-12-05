@@ -34,8 +34,20 @@ const isIso = (v: unknown): v is string => isStr(v) && !Number.isNaN(Date.parse(
 const isIsoOrNull = (v: unknown): boolean => v === null || isIso(v);
 const isArr = (v: unknown, each: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(each);
 
+const isStart = (v: unknown): boolean =>
+  v === undefined ||
+  (isRec(v) &&
+    isNum(v.sets) &&
+    v.sets >= 1 &&
+    Number.isInteger(v.sets) &&
+    isNum(v.reps) &&
+    (v.weightKg === null || isNum(v.weightKg)));
 const isExercise = (v: unknown): boolean =>
-  isRec(v) && isStr(v.id) && isStr(v.name) && (v.kind === 'weight' || v.kind === 'bodyweight' || v.kind === 'run');
+  isRec(v) &&
+  isStr(v.id) &&
+  isStr(v.name) &&
+  (v.kind === 'weight' || v.kind === 'bodyweight' || v.kind === 'run') &&
+  isStart(v.start);
 const isTemplate = (v: unknown): boolean =>
   isRec(v) && isStr(v.id) && isStr(v.name) && isArr(v.exerciseIds, isStr);
 const isSet = (v: unknown): boolean =>

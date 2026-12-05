@@ -1,4 +1,4 @@
-import type { ExerciseKind, SetEntry, Workout } from '../model/types';
+import type { ExerciseKind, SetEntry, StartValues, Workout } from '../model/types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -17,10 +17,49 @@ export function lastSetsFor(exerciseId: string, workouts: Workout[]): SetEntry[]
   return null;
 }
 
-export function prefillSets(kind: ExerciseKind, last: SetEntry[] | null): SetEntry[] {
+export function prefillSets(kind: ExerciseKind, last: SetEntry[] | null, start?: StartValues): SetEntry[] {
   if (last) return last.map((s) => ({ reps: s.reps, weightKg: s.weightKg }));
+  if (start) {
+    const weightKg = kind === 'bodyweight' ? null : start.weightKg;
+    return Array.from({ length: start.sets }, () => ({ reps: start.reps, weightKg }));
+  }
   const weightKg = kind === 'weight' ? 20 : null;
   return Array.from({ length: 3 }, () => ({ reps: 10, weightKg }));
+}
+
+export interface StrengthPoint {
+  date: string;
+  topKg: number | null;
+  repsAtTop: number;
+  totalKg: number;
+  totalReps: number;
+  score: number;
+}
+
+function strengthOf(sets: SetEntry[]): Omit<StrengthPoint, 'date'> {
+  const weights = sets.filter((s) => s.weightKg !== null).map((s) => s.weightKg as number);
+  const topKg = weights.length > 0 ? Math.max(...weights) : null;
+  const repsAtTop = Math.max(...sets.filter((s) => topKg === null || s.weightKg === topKg).map((s) => s.reps));
+  const totalKg = sets.reduce((sum, s) => sum + s.reps * (s.weightKg ?? 0), 0);
+  const totalReps = sets.reduce((sum, s) => sum + s.reps, 0);
+  const score = topKg === null ? repsAtTop : topKg * 1000 + Math.min(repsAtTop, 999);
+  return { topKg, repsAtTop, totalKg, totalReps, score };
+}
+
+export function strengthSeries(exerciseId: string, workouts: Workout[]): StrengthPoint[] {
+  const result: StrengthPoint[] = [];
+  for (const w of finishedOldestFirst(workouts)) {
+    const log = w.exercises.find((e) => e.exerciseId === exerciseId && e.sets.length > 0);
+    if (!log) continue;
+    result.push({ date: w.startedAt, ...strengthOf(log.sets) });
+  }
+  return result;
+}
+
+export function isStronger(now: SetEntry[], before: SetEntry[]): boolean {
+  if (now.length === 0) return false;
+  if (before.length === 0) return true;
+  return strengthOf(now).score > strengthOf(before).score;
 }
 
 export function weightSeries(exerciseId: string, workouts: Workout[]): { date: string; value: number }[] {

@@ -1,5 +1,6 @@
 export type ExerciseKind = 'weight' | 'bodyweight' | 'run';
-export interface Exercise { id: string; name: string; kind: ExerciseKind; }
+export interface StartValues { sets: number; reps: number; weightKg: number | null; }
+export interface Exercise { id: string; name: string; kind: ExerciseKind; start?: StartValues; }
 export interface Template { id: string; name: string; exerciseIds: string[]; }
 export interface SetEntry {
   reps: number;

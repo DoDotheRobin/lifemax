@@ -94,4 +94,35 @@ describe('backup', () => {
     expect(backupDue({ lastBackupAt: ago(31) }, today)).toBe(true);
     expect(backupDue({ lastBackupAt: ago(29) }, today)).toBe(false);
   });
+
+  describe('Exercise.start', () => {
+    const backupWith = (exercise: unknown) =>
+      JSON.stringify({
+        version: 1,
+        exercises: [exercise],
+        templates: [],
+        workouts: [],
+        meta: { lastBackupAt: null },
+      });
+    const base = { id: 'e1', name: 'Bank', kind: 'weight' };
+
+    it('accepts an exercise without start', () => {
+      expect(parseBackup(backupWith(base)).ok).toBe(true);
+    });
+    it('accepts and keeps a valid start', () => {
+      const start = { sets: 3, reps: 10, weightKg: 20 };
+      const r = parseBackup(backupWith({ ...base, start }));
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.data.exercises[0].start).toEqual(start);
+    });
+    it('accepts start with null weight', () => {
+      expect(parseBackup(backupWith({ ...base, start: { sets: 3, reps: 10, weightKg: null } })).ok).toBe(true);
+    });
+    it('rejects a broken start', () => {
+      expect(parseBackup(backupWith({ ...base, start: { sets: '3', reps: 10, weightKg: 20 } })).ok).toBe(false);
+      expect(parseBackup(backupWith({ ...base, start: { sets: 0, reps: 10, weightKg: 20 } })).ok).toBe(false);
+      expect(parseBackup(backupWith({ ...base, start: { sets: 2.5, reps: 10, weightKg: 20 } })).ok).toBe(false);
+      expect(parseBackup(backupWith({ ...base, start: { sets: 3, reps: 10, weightKg: -1 } })).ok).toBe(false);
+    });
+  });
 });
